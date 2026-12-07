@@ -35,7 +35,7 @@ dash() {
   clear
   if command -v neofetch >/dev/null 2>&1; then
     neofetch --config /usr/local/share/termos/neofetch.conf \
-      --ascii /usr/local/share/termos/termos-logo.txt --ascii_colors 10 10 --colors 2 7 7 2 7 7
+      --ascii /usr/local/share/termos/termos-logo.txt --ascii_colors ${TERMOS_LOGO_COLOR:-10} ${TERMOS_LOGO_COLOR:-10} --colors ${TERMOS_LOGO_COLOR:-10} 7 7 ${TERMOS_LOGO_COLOR:-10} 7 7
   else
     echo "  TermOS"
     echo "  $(date '+%A, %d %B %Y  %H:%M')"
@@ -53,6 +53,7 @@ help-termos() {
   open <name>       start an app, e.g. open firefox
   win               list open apps, pick one to bring to the front
   dash              welcome screen
+  theme             change colours (theme blue, theme amber...)
   restart-termos    rebuild the TermOS screen (after an update)
   exit-termos       close the desktop (termos-start brings it back)
   wifi              connect to Wi-Fi (on the TermOS ISO)
@@ -84,6 +85,60 @@ exit-termos() {
 }
 
 zoom() { tmux -L termos resize-pane -Z; }
+
+# theme          -> pick a colour theme from a list
+# theme blue     -> switch straight to that theme
+# Changes the terminal, pane borders, logo and prompt colours.
+TERMOS_THEMES="green blue amber purple red pink cyan white"
+_termos_theme_vals() {
+  # accent fg bg selection border logo-colour(0-15)
+  case "$1" in
+    green)  echo "#5affaf #cfe8dc #060d0a #1e4a3c #1e3a30 10" ;;
+    blue)   echo "#5ab4ff #d4e4f7 #060a12 #1e3a5a #1e2e44 12" ;;
+    amber)  echo "#ffb000 #f2e2c4 #0f0a03 #4a3a1e #3a2e14 11" ;;
+    purple) echo "#c792ea #e6dcf2 #0b0712 #3c2a52 #2e2040 13" ;;
+    red)    echo "#ff5f6d #f2d4d6 #120607 #521e24 #3a1a1e 9" ;;
+    pink)   echo "#ff79c6 #f7dcec #12060d #52203e #3e1a30 13" ;;
+    cyan)   echo "#4fd6be #d2f2ec #061210 #1e4a44 #1a3a34 14" ;;
+    white)  echo "#ffffff #e0e0e0 #0a0a0a #3a3a3a #2a2a2a 15" ;;
+    *) return 1 ;;
+  esac
+}
+_termos_load_theme() {
+  TERMOS_THEME=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+  _termos_theme_vals "$TERMOS_THEME" >/dev/null || TERMOS_THEME=green
+  read -r TERMOS_ACCENT _ _ _ _ TERMOS_LOGO_COLOR <<<"$(_termos_theme_vals "$TERMOS_THEME")"
+  local r=$((16#${TERMOS_ACCENT:1:2})) g=$((16#${TERMOS_ACCENT:3:2})) b=$((16#${TERMOS_ACCENT:5:2}))
+  PS1="\[\e[1;38;2;${r};${g};${b}m\]\u@termos\[\e[0m\]:\[\e[38;2;${r};${g};${b}m\]\w\[\e[0m\]\$ "
+}
+theme() {
+  local t="$1"
+  if [ -z "$t" ]; then
+    t=$(printf '%s\n' $TERMOS_THEMES | fzf --prompt='theme > ' --height=12 --reverse)
+    [ -z "$t" ] && return
+  fi
+  local v; v=$(_termos_theme_vals "$t") || { echo "Themes: $TERMOS_THEMES"; return 1; }
+  local acc fg bg sel border logo
+  read -r acc fg bg sel border logo <<<"$v"
+  mkdir -p "$HOME/.config/termos" "$HOME/.config/xfce4/terminal"
+  echo "$t" > "$HOME/.config/termos/theme"
+  local rc="$HOME/.config/xfce4/terminal/terminalrc"
+  [ -f "$rc" ] || printf '[Configuration]\n' > "$rc"
+  local k val
+  for k in ColorForeground ColorBackground ColorCursor ColorSelection; do
+    case $k in
+      ColorForeground) val=$fg ;; ColorBackground) val=$bg ;;
+      ColorCursor) val=$acc ;; ColorSelection) val=$sel ;;
+    esac
+    if grep -q "^$k=" "$rc"; then sed -i "s|^$k=.*|$k=$val|" "$rc"; else echo "$k=$val" >> "$rc"; fi
+  done
+  printf 'set -g pane-border-style "fg=%s"\nset -g pane-active-border-style "fg=%s"\n' "$border" "$acc" \
+    > "$HOME/.config/termos/tmux-theme.conf"
+  tmux -L termos source-file "$HOME/.config/termos/tmux-theme.conf" 2>/dev/null
+  _termos_load_theme
+  echo "Theme set to $t."
+}
+_termos_load_theme
 
 # Show the welcome screen in each new terminal window
 case $- in *i*) [ -n "${DISPLAY:-}" ] && dash ;; esac
