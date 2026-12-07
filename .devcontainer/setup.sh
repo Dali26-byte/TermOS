@@ -9,7 +9,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   tigervnc-standalone-server novnc websockify \
   x11-xserver-utils matchbox-window-manager xfce4-terminal \
   dbus-x11 fzf wmctrl libgtk-3-bin fonts-dejavu-core fonts-jetbrains-mono procps \
-  tmux neofetch cowsay lolcat tty-clock cmatrix cbonsai libaa-bin curl ca-certificates
+  tmux neofetch libcurses-perl tty-clock cmatrix cbonsai libaa-bin curl ca-certificates
 
 # pipes.sh (not packaged in Debian 12)
 sudo curl -fsSL -o /usr/local/bin/pipes.sh \
@@ -23,9 +23,24 @@ touch "$HOME/.bashrc"
 sed -i '/^# >>> TermOS >>>$/,/^# <<< TermOS <<<$/d' "$HOME/.bashrc"
 cat "$DIR/termos-bashrc.sh" >> "$HOME/.bashrc"
 
-# The TermOS screen: tmux grid, cow tips, neofetch logo, keys
+# asciiquarium (not packaged in Debian 12): the script plus its free
+# Term::Animation Perl module, both copied into /usr/local
+TMP=$(mktemp -d)
+if curl -fsSL -o "$TMP/ta.tgz" https://cpan.metacpan.org/authors/id/K/KB/KBAUCOM/Term-Animation-2.6.tar.gz \
+   && curl -fsSL -o "$TMP/asciiquarium" https://raw.githubusercontent.com/cmatsuoka/asciiquarium/master/asciiquarium; then
+  tar xzf "$TMP/ta.tgz" -C "$TMP"
+  sudo install -d /usr/local/lib/site_perl
+  sudo cp -r "$TMP/Term-Animation-2.6/lib/Term" /usr/local/lib/site_perl/
+  sudo install -m 755 "$TMP/asciiquarium" /usr/local/bin/asciiquarium
+else
+  echo ">> asciiquarium download failed; that pane will stay empty"
+fi
+rm -rf "$TMP"
+
+# The TermOS screen: tmux grid, neofetch logo, keys
 sudo install -d /usr/local/share/termos
-sudo install -m 755 "$DIR/screen/termos-screen" "$DIR/screen/termos-cow" /usr/local/bin/
+sudo install -m 755 "$DIR/screen/termos-screen" /usr/local/bin/
+sudo rm -f /usr/local/bin/termos-cow
 for f in tmux.conf neofetch.conf termos-logo.txt kbdconfig; do
   sudo install -m 644 "$DIR/screen/$f" "/usr/local/share/termos/$f"
 done
