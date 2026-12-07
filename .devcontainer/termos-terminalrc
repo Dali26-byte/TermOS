@@ -1,5 +1,5 @@
 [Configuration]
-FontName=JetBrains Mono 12
+FontName=JetBrains Mono 10
 FontUseSystem=FALSE
 FontAllowBold=TRUE
 MiscCursorShape=TERMINAL_CURSOR_SHAPE_BLOCK

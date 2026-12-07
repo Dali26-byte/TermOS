@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the TermOS screen: wallpaper + taskbar + xfwm4 + respawning terminal,
+# Starts the TermOS screen: full-screen tmux grid + xfwm4 + respawning terminal,
 # shown in the browser through noVNC on port 6080.
 set -u
 export DISPLAY=:1
@@ -21,30 +21,28 @@ if ! pgrep -f "websockify.*6080" >/dev/null; then
 fi
 
 # 3. The session itself (same as the home VM's .xinitrc)
-if ! pgrep -x xfwm4 >/dev/null; then
+#    matchbox makes every window full screen with no title bar, so there is
+#    nothing to minimize, move or resize. The first window is the TermOS screen.
+if ! pgrep -f "termos-session-loop" >/dev/null; then
   setsid -f bash -c '
+    : termos-session-loop
     eval "$(dbus-launch --sh-syntax)"
-    feh --no-fehbg --bg-fill /usr/local/share/termos/wallpaper.png || xsetroot -solid black
-    xsetroot -cursor_name left_ptr
-    # Look: dark theme, every window opens centred
-    xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s Adwaita-dark
-    xfconf-query -c xfwm4 -p /general/theme -n -t string -s Default
-    xfconf-query -c xfwm4 -p /general/placement_mode -n -t string -s center
-    xfconf-query -c xfwm4 -p /general/placement_ratio -n -t int -s 100
-    xfconf-query -c xfwm4 -p /general/title_alignment -n -t string -s center
+    xsetroot -solid black -cursor_name left_ptr
     export GTK_THEME=Adwaita:dark
-    xfsettingsd &
-    xfwm4 --compositor=off &
+    pkill -x tint2; pkill -x xfwm4; pkill -x xfsettingsd
+    matchbox-window-manager -use_titlebar no -use_cursor yes \
+      -kbdconfig /usr/local/share/termos/kbdconfig &
     sleep 1
-    tint2 -c /usr/local/share/termos/tint2rc &
     FLAG="$HOME/.cache/termos-exit"
     rm -f "$FLAG"
     while [ ! -f "$FLAG" ]; do
-      xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar --geometry=92x25 --title="TermOS"
+      xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
+        --hide-borders --fullscreen --title="TermOS" -x termos-screen
       sleep 1
     done
     rm -f "$FLAG"
-    pkill -x tint2; pkill -x xfwm4; pkill -x xfsettingsd
+    tmux -L termos kill-server 2>/dev/null
+    pkill -x matchbox-window-manager
   ' >"$LOG/session.log" 2>&1
 fi
 echo ">> TermOS screen is up on port 6080 (open vnc.html, press Connect)."

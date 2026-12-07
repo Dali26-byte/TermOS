@@ -33,8 +33,9 @@ win() {
 # dash -> welcome screen
 dash() {
   clear
-  if command -v fastfetch >/dev/null 2>&1; then
-    fastfetch
+  if command -v neofetch >/dev/null 2>&1; then
+    neofetch --config /usr/local/share/termos/neofetch.conf \
+      --ascii /usr/local/share/termos/termos-logo.txt --ascii_colors 2 10 --colors 2 7 7 2 7 7
   else
     echo "  TermOS"
     echo "  $(date '+%A, %d %B %Y  %H:%M')"
@@ -42,8 +43,7 @@ dash() {
     free -h | awk '/^Mem:/ {print "  RAM used " $3 " of " $2}'
   fi
   echo
-  echo "  open    pick an app      win    bring back a window"
-  echo "  dash    this screen      help-termos   all commands"
+  echo "  open  pick an app    win  switch apps    help-termos  all commands"
   echo
 }
 
@@ -51,16 +51,18 @@ help-termos() {
   cat <<'HELP'
   open              searchable list of apps
   open <name>       start an app, e.g. open firefox
-  win               show all windows, pick one to restore
+  win               list open apps, pick one to bring to the front
   dash              welcome screen
   restart-termos    reload the desktop (after an update)
   exit-termos       close the desktop (termos-start brings it back)
 
-  Alt+Tab           switch windows (includes minimized ones)
-  Alt+F9            minimize the current window
-  Alt+F10           maximize / restore
-  Alt+F4            close
-  Ctrl+Shift+N      new terminal window
+  zoom              make this shell fill the screen (again to go back)
+
+  Every app opens full screen.
+  Alt+Tab           next app          Alt+Shift+Tab   previous app
+  Alt+F4            close the app in front
+  Alt+Z             zoom this shell (same as zoom)
+  Click a pane      type in it
 HELP
 }
 
@@ -71,8 +73,11 @@ restart-termos() {
 
 exit-termos() {
   touch "$HOME/.cache/termos-exit"
+  tmux -L termos kill-server 2>/dev/null
   pkill -u "$USER" -x xfce4-terminal
 }
+
+zoom() { tmux -L termos resize-pane -Z; }
 
 # Show the welcome screen in each new terminal window
 case $- in *i*) [ -n "${DISPLAY:-}" ] && dash ;; esac

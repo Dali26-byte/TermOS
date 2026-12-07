@@ -1,0 +1,4 @@
+# TermOS keys (matchbox window manager)
+<alt>Tab=next
+<alt><shift>Tab=prev
+<alt>F4=close
