@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the TermOS screen: black void + xfwm4 + respawning terminal,
+# Starts the TermOS screen: wallpaper + taskbar + xfwm4 + respawning terminal,
 # shown in the browser through noVNC on port 6080.
 set -u
 export DISPLAY=:1
@@ -24,7 +24,7 @@ fi
 if ! pgrep -x xfwm4 >/dev/null; then
   setsid -f bash -c '
     eval "$(dbus-launch --sh-syntax)"
-    xsetroot -solid black
+    feh --no-fehbg --bg-fill /usr/local/share/termos/wallpaper.png || xsetroot -solid black
     xsetroot -cursor_name left_ptr
     # Look: dark theme, every window opens centred
     xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s Adwaita-dark
@@ -35,6 +35,8 @@ if ! pgrep -x xfwm4 >/dev/null; then
     export GTK_THEME=Adwaita:dark
     xfsettingsd &
     xfwm4 --compositor=off &
+    sleep 1
+    tint2 -c /usr/local/share/termos/tint2rc &
     FLAG="$HOME/.cache/termos-exit"
     rm -f "$FLAG"
     while [ ! -f "$FLAG" ]; do
@@ -42,7 +44,7 @@ if ! pgrep -x xfwm4 >/dev/null; then
       sleep 1
     done
     rm -f "$FLAG"
-    pkill -x xfwm4; pkill -x xfsettingsd
+    pkill -x tint2; pkill -x xfwm4; pkill -x xfsettingsd
   ' >"$LOG/session.log" 2>&1
 fi
 echo ">> TermOS screen is up on port 6080 (open vnc.html, press Connect)."

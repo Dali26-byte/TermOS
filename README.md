@@ -1,6 +1,6 @@
 # TermOS
 
-An OS with no desktop: a black void and one terminal. Every app opens from the terminal, and windows can still move, minimize and close.
+An OS with no desktop: a TermOS wallpaper, one terminal, and a slim taskbar with a single terminal icon (click it for a new terminal). Every app opens from the terminal, and windows can still move, minimize and close.
 
 ## Try it in the browser (no install, no admin)
 

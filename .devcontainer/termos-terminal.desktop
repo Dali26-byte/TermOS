@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=New TermOS terminal
+Exec=xfce4-terminal --hide-menubar --hide-toolbar --hide-scrollbar --geometry=110x32 --title=TermOS
+Icon=/usr/local/share/termos/termos-terminal.png
+Terminal=false
+NoDisplay=true
