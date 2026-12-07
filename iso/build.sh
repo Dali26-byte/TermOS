@@ -45,6 +45,7 @@ curl -fsSL -o "$INC/usr/local/bin/pipes.sh" https://raw.githubusercontent.com/pi
 curl -fsSL -o "$INC/usr/local/bin/asciiquarium" https://raw.githubusercontent.com/cmatsuoka/asciiquarium/master/asciiquarium
 curl -fsSL https://cpan.metacpan.org/authors/id/K/KB/KBAUCOM/Term-Animation-2.6.tar.gz | tar xz -C /tmp
 cp -r /tmp/Term-Animation-2.6/lib/Term "$INC/usr/local/lib/site_perl/"
+chmod -R a+rX "$INC/usr/local/lib/site_perl"
 chmod 755 "$INC/usr/local/bin/"*
 
 # Boot menu branding

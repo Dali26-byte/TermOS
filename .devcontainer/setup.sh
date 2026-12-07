@@ -32,6 +32,7 @@ if curl -fsSL -o "$TMP/ta.tgz" https://cpan.metacpan.org/authors/id/K/KB/KBAUCOM
   tar xzf "$TMP/ta.tgz" -C "$TMP"
   sudo install -d /usr/local/lib/site_perl
   sudo cp -r "$TMP/Term-Animation-2.6/lib/Term" /usr/local/lib/site_perl/
+  sudo chmod -R a+rX /usr/local/lib/site_perl
   sudo install -m 755 "$TMP/asciiquarium" /usr/local/bin/asciiquarium
 else
   echo ">> asciiquarium download failed; that pane will stay empty"
