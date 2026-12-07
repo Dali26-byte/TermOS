@@ -9,7 +9,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   tigervnc-standalone-server novnc websockify \
   x11-xserver-utils matchbox-window-manager xfce4-terminal \
   dbus-x11 fzf wmctrl libgtk-3-bin fonts-dejavu-core fonts-jetbrains-mono procps \
-  tmux neofetch cowsay lolcat tty-clock cmatrix cbonsai asciiquarium curl ca-certificates
+  tmux neofetch cowsay lolcat tty-clock cmatrix cbonsai libaa-bin curl ca-certificates
 
 # pipes.sh (not packaged in Debian 12)
 sudo curl -fsSL -o /usr/local/bin/pipes.sh \

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The TermOS main screen: one full-screen tmux grid.
-#  top:    TermOS cow tips | clock | matrix rain | aquarium
+#  top:    TermOS cow tips | clock | matrix rain | fire
 #  bottom: bonsai | pipes | your shell (wide)
 export PATH="$PATH:/usr/games"
 export TZ=Asia/Kolkata
@@ -14,7 +14,7 @@ if ! $T has-session -t termos 2>/dev/null; then
   bon=$($T split-window -v -l 52% -t "$cow" -P -F '#{pane_id}' "$(loop 'cbonsai -l -i -w 6 -t 0.04 -m TermOS')")
   clk=$($T split-window -h -l 75% -t "$cow" -P -F '#{pane_id}' "$(loop 'tty-clock -c -C 2')")
   mtx=$($T split-window -h -l 67% -t "$clk" -P -F '#{pane_id}' "$(loop 'cmatrix -b -u 6 -C green')")
-  $T split-window -h -l 50% -t "$mtx" "$(loop asciiquarium)"
+  $T split-window -h -l 50% -t "$mtx" "$(loop "aafire -driver curses")"
   pip=$($T split-window -h -l 75% -t "$bon" -P -F '#{pane_id}' "$(loop 'pipes.sh -p 3 -f 25 -r 3000 -R')")
   sh=$($T split-window -h -l 67% -t "$pip" -P -F '#{pane_id}' "$(loop 'bash -i')")
   $T select-pane -t "$sh"
