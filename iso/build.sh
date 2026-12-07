@@ -55,8 +55,8 @@ sed -i 's/^menu title .*/menu title TermOS/' config/bootloaders/syslinux_common/
 sed -i 's/#76a1d0ff/#2f8f6aff/g' config/bootloaders/syslinux_common/stdmenu.cfg
 sed -i 's/title-text: .*/title-text: "TermOS"/; s/selected_item_color= .*/selected_item_color= "#5affaf"/' \
   config/bootloaders/grub-pc/live-theme/theme.txt
-grep -rl "Live system" config/bootloaders | xargs -r sed -i 's/Live system/Start TermOS/g'
-grep -rl "Debian GNU/Linux" config/bootloaders | xargs -r sed -i 's#Debian GNU/Linux#TermOS#g'
+{ grep -rl "Live system" config/bootloaders || true; } | xargs -r sed -i "s/Live system/Start TermOS/g"
+{ grep -rl "Debian GNU/Linux" config/bootloaders || true; } | xargs -r sed -i "s%Debian GNU/Linux%TermOS%g"
 
 lb build
 
