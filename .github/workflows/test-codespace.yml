@@ -21,6 +21,16 @@ jobs:
           sleep 8
           pgrep -a Xvnc; pgrep -a xfwm4; pgrep -a xfce4-terminal
           curl -fsS -o /dev/null http://localhost:6080/vnc.html && echo "noVNC page OK"
+      - name: Resource usage
+        run: |
+          sleep 5
+          echo "== TermOS processes (RSS MB) =="
+          ps -u vscode -o rss=,comm= | awk '{printf "%-20s %6.1f\n",$2,$1/1024; t+=$1} END {printf "TOTAL %20.1f MB\n",t/1024}'
+          echo "== CPU =="
+          top -b -n1 -u vscode | head -20
+          echo "== Disk added by apt =="
+          du -sh /usr/share/novnc /usr/share/fonts/truetype/jetbrains-mono 2>/dev/null || true
+          df -h /
       - name: Screenshot
         run: |
           apt-get install -y --no-install-recommends x11-apps imagemagick
