@@ -67,6 +67,13 @@ fi
 xsetroot -solid black
 xsetroot -cursor_name left_ptr
 
+# Look: dark theme, every window opens centred
+xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s Adwaita-dark
+xfconf-query -c xfwm4 -p /general/placement_mode -n -t string -s center
+xfconf-query -c xfwm4 -p /general/placement_ratio -n -t int -s 100
+xfconf-query -c xfwm4 -p /general/title_alignment -n -t string -s center
+export GTK_THEME=Adwaita:dark
+
 # Settings daemon (keyboard shortcuts like Alt+Tab) and the window manager
 # xfwm4 gives every window a title bar with minimize, maximize and close.
 xfsettingsd &
@@ -77,7 +84,7 @@ xfwm4 --compositor=off &
 FLAG="$HOME/.cache/termos-exit"
 mkdir -p "$HOME/.cache"; rm -f "$FLAG"
 while [ ! -f "$FLAG" ]; do
-  xfce4-terminal --disable-server --geometry=110x32 --title="TermOS"
+  xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar --geometry=110x32 --title="TermOS"
   sleep 1
 done
 rm -f "$FLAG"
