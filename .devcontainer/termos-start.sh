@@ -40,7 +40,7 @@ if ! pgrep -x xfwm4 >/dev/null; then
     FLAG="$HOME/.cache/termos-exit"
     rm -f "$FLAG"
     while [ ! -f "$FLAG" ]; do
-      xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar --geometry=110x32 --title="TermOS"
+      xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar --geometry=92x25 --title="TermOS"
       sleep 1
     done
     rm -f "$FLAG"

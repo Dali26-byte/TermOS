@@ -53,6 +53,7 @@ help-termos() {
   open <name>       start an app, e.g. open firefox
   win               show all windows, pick one to restore
   dash              welcome screen
+  restart-termos    reload the desktop (after an update)
   exit-termos       close the desktop (termos-start brings it back)
 
   Alt+Tab           switch windows (includes minimized ones)
@@ -61,6 +62,11 @@ help-termos() {
   Alt+F4            close
   Ctrl+Shift+N      new terminal window
 HELP
+}
+
+restart-termos() {
+  setsid -f bash -c 'sleep 3; termos-start' >/dev/null 2>&1
+  exit-termos
 }
 
 exit-termos() {

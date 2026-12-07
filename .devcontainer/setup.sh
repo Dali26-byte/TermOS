@@ -16,9 +16,9 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fastfetch 2>/dev/null \
 # Terminal commands: open, win, dash, help-termos, exit-termos
 MARK="# >>> TermOS >>>"
 touch "$HOME/.bashrc"
-if ! grep -qF "$MARK" "$HOME/.bashrc"; then
-  cat "$DIR/termos-bashrc.sh" >> "$HOME/.bashrc"
-fi
+# Replace any older TermOS block so updates take effect
+sed -i '/^# >>> TermOS >>>$/,/^# <<< TermOS <<<$/d' "$HOME/.bashrc"
+cat "$DIR/termos-bashrc.sh" >> "$HOME/.bashrc"
 
 # Look: wallpaper, taskbar config, terminal icon
 sudo install -d /usr/local/share/termos /usr/local/share/applications
