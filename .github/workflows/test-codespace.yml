@@ -22,6 +22,7 @@ jobs:
           pgrep -a Xvnc; pgrep -a matchbox; pgrep -a xfce4-terminal; pgrep -a tmux
           sudo -u vscode -H tmux -L termos list-panes -a -F '#{pane_id} #{pane_width}x#{pane_height} #{pane_current_command}'
           for p in $(sudo -u vscode -H tmux -L termos list-panes -a -F '#{pane_id}'); do echo "== pane $p"; sudo -u vscode -H tmux -L termos capture-pane -p -t $p | grep -v '^\s*$' | head -8; done
+          echo '== cbonsai print test'; sudo -u vscode -H env TERM=xterm-256color script -qc 'stty cols 50 rows 25; timeout 5 /usr/games/cbonsai -p' /dev/null | tail -12 || true
           echo '== panes.log'; cat /home/vscode/.cache/termos/panes.log || true
           curl -fsS -o /dev/null http://localhost:6080/vnc.html && echo "noVNC page OK"
       - name: Resource usage
