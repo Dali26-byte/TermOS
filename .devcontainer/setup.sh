@@ -9,7 +9,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   tigervnc-standalone-server novnc websockify \
   x11-xserver-utils xfwm4 xfce4-settings xfconf xfce4-terminal \
   dbus-x11 fzf wmctrl libgtk-3-bin fonts-dejavu-core procps \
-  tint2 feh
+  tint2 feh fonts-jetbrains-mono
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fastfetch 2>/dev/null \
   || echo ">> fastfetch not available, the plain dash will be used"
 
@@ -26,6 +26,10 @@ sudo install -m 644 "$DIR/termos-wallpaper.png" /usr/local/share/termos/wallpape
 sudo install -m 644 "$DIR/termos-terminal.png" /usr/local/share/termos/termos-terminal.png
 sudo install -m 644 "$DIR/termos-tint2rc" /usr/local/share/termos/tint2rc
 sudo install -m 644 "$DIR/termos-terminal.desktop" /usr/local/share/applications/termos-terminal.desktop
+
+# Terminal look: JetBrains Mono, green-on-black, block cursor
+mkdir -p "$HOME/.config/xfce4/terminal"
+cp "$DIR/termos-terminalrc" "$HOME/.config/xfce4/terminal/terminalrc"
 
 # termos-start: (re)open the desktop from the Codespace terminal
 sudo install -m 755 "$DIR/termos-start.sh" /usr/local/bin/termos-start

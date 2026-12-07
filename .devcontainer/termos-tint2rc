@@ -1,17 +1,17 @@
-# TermOS taskbar: a thin dark bar with one terminal icon
+# TermOS dock: a small floating bar, centred at the bottom, one terminal icon
 # Background 1: the bar
-rounded = 0
+rounded = 14
 border_width = 1
-border_sides = T
-background_color = #070b0f 95
-border_color = #1e4a3c 100
-background_color_hover = #070b0f 95
+border_sides = TBLR
+background_color = #0a1611 92
+border_color = #2a6b55 100
+background_color_hover = #0a1611 92
 border_color_hover = #1e4a3c 100
-background_color_pressed = #070b0f 95
+background_color_pressed = #0a1611 92
 border_color_pressed = #1e4a3c 100
 
 # Background 2: the icon (glows on hover)
-rounded = 6
+rounded = 10
 border_width = 0
 background_color = #000000 0
 border_color = #000000 0
@@ -23,9 +23,9 @@ border_color_pressed = #000000 0
 panel_items = L
 panel_monitor = all
 panel_position = bottom center horizontal
-panel_size = 100% 40
-panel_margin = 0 0
-panel_padding = 10 4 6
+panel_size = 66 58
+panel_margin = 0 12
+panel_padding = 12 8 6
 panel_background_id = 1
 panel_layer = top
 panel_dock = 0
@@ -40,7 +40,7 @@ startup_notifications = 0
 launcher_padding = 0 0 6
 launcher_background_id = 0
 launcher_icon_background_id = 2
-launcher_icon_size = 30
+launcher_icon_size = 34
 launcher_icon_asb = 100 0 0
 launcher_tooltip = 1
 launcher_item_app = /usr/local/share/applications/termos-terminal.desktop
