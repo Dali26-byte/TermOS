@@ -59,11 +59,13 @@ help-termos() {
   wifi              connect to Wi-Fi (on the TermOS ISO)
   sudo apt install <app>   add more apps
 
+  lock              lock the screen (Alt+L, or after 10 min idle)
   zoom              make this shell fill the screen (again to go back)
 
   Every app opens full screen.
   Alt+Tab           next app          Alt+Shift+Tab   previous app
   Alt+F4            close the app in front
+  Alt+L             lock the screen
   Alt+Z             zoom this shell (same as zoom)
   Click a pane      type in it
 HELP
@@ -83,6 +85,8 @@ exit-termos() {
   tmux -L termos kill-server 2>/dev/null
   pkill -u "$USER" -x xfce4-terminal
 }
+
+lock() { termos-lock; }
 
 zoom() { tmux -L termos resize-pane -Z; }
 
@@ -136,7 +140,7 @@ theme() {
     > "$HOME/.config/termos/tmux-theme.conf"
   tmux -L termos source-file "$HOME/.config/termos/tmux-theme.conf" 2>/dev/null
   _termos_load_theme
-  echo "Theme set to $t."
+  echo "Theme set to $t. Type restart-termos to recolour the clock and rain too."
 }
 _termos_load_theme
 

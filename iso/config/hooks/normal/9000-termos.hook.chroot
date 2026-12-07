@@ -15,7 +15,17 @@ HOME_URL="https://github.com/Dali26-byte/TermOS"
 SUPPORT_URL="https://github.com/Dali26-byte/TermOS"
 BUG_REPORT_URL="https://github.com/Dali26-byte/TermOS/issues"
 REL
-printf 'TermOS 1.0 \\n \\l\n\n' > /etc/issue
+cat > /etc/issue <<'ISSUE'
+[1;92m _____                    ___  ____
+|_   _|__ _ __ _ __ ___  / _ \\/ ___|
+  | |/ _ \\ '__| '_ ` _ \\| | | \\___ \\
+  | |  __/ |  | | | | | | |_| |___) |
+  |_|\\___|_|  |_| |_| |_|\\___/|____/[0m
+
+  TermOS 1.0  \l
+  Live USB: log in as termos, password live
+
+ISSUE
 echo "TermOS 1.0" > /etc/issue.net
 echo termos > /etc/hostname
 

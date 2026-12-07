@@ -9,6 +9,11 @@ fi
 export GTK_THEME=Adwaita:dark
 xsetroot -solid black -cursor_name left_ptr
 xset s off -dpms 2>/dev/null
+# Lock after 10 minutes idle (only where a password exists: the ISO)
+if command -v xss-lock >/dev/null && command -v i3lock >/dev/null && [ -z "${CODESPACES:-}" ]; then
+  xset s 600 600
+  xss-lock -- termos-lock &
+fi
 matchbox-window-manager -use_titlebar no -use_cursor yes \
   -kbdconfig /usr/local/share/termos/kbdconfig &
 WM=$!

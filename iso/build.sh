@@ -27,7 +27,7 @@ lb config \
   --iso-volume "TermOS 1.0" \
   --iso-publisher "TermOS - https://github.com/Dali26-byte/TermOS" \
   --image-name termos-1.0 \
-  --bootappend-live "boot=live components quiet splash username=termos user-fullname=TermOS hostname=termos locales=en_IN.UTF-8 keyboard-layouts=us timezone=Asia/Kolkata"
+  --bootappend-live "boot=live components quiet splash username=termos user-fullname=TermOS hostname=termos locales=en_IN.UTF-8 keyboard-layouts=us timezone=Asia/Kolkata noautologin"
 
 # Our package list, hooks and files
 cp -r "$ROOT/iso/config/." config/
@@ -35,7 +35,7 @@ INC=config/includes.chroot
 install -d "$INC/usr/local/bin" "$INC/usr/local/share/termos" \
   "$INC/etc/skel/.config/xfce4/terminal" "$INC/usr/local/lib/site_perl"
 S="$ROOT/.devcontainer/screen"
-cp "$S/termos-screen" "$S/termos-session" "$INC/usr/local/bin/"
+cp "$S/termos-screen" "$S/termos-session" "$S/termos-lock" "$INC/usr/local/bin/"
 cp "$S/tmux.conf" "$S/neofetch.conf" "$S/termos-logo.txt" "$S/kbdconfig" "$INC/usr/local/share/termos/"
 cp "$ROOT/.devcontainer/termos-bashrc.sh" "$INC/usr/local/share/termos/bashrc-block"
 cp "$ROOT/.devcontainer/termos-terminalrc" "$INC/etc/skel/.config/xfce4/terminal/terminalrc"

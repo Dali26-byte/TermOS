@@ -41,7 +41,7 @@ rm -rf "$TMP"
 
 # The TermOS screen: tmux grid, neofetch logo, keys
 sudo install -d /usr/local/share/termos
-sudo install -m 755 "$DIR/screen/termos-screen" "$DIR/screen/termos-session" /usr/local/bin/
+sudo install -m 755 "$DIR/screen/termos-screen" "$DIR/screen/termos-session" "$DIR/screen/termos-lock" /usr/local/bin/
 sudo rm -f /usr/local/bin/termos-cow
 for f in tmux.conf neofetch.conf termos-logo.txt kbdconfig; do
   sudo install -m 644 "$DIR/screen/$f" "/usr/local/share/termos/$f"

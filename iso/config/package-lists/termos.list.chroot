@@ -33,6 +33,8 @@ libcurses-perl
 fzf
 wmctrl
 htop
+i3lock
+xss-lock
 
 # --- default apps ---
 firefox-esr
