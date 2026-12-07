@@ -9,6 +9,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   tigervnc-standalone-server novnc websockify \
   x11-xserver-utils matchbox-window-manager xfce4-terminal \
   dbus-x11 fzf wmctrl libgtk-3-bin fonts-dejavu-core fonts-jetbrains-mono procps \
+  firefox-esr mousepad thunar ristretto mpv htop \
   tmux neofetch libcurses-perl tty-clock cmatrix cbonsai libaa-bin curl ca-certificates
 
 # pipes.sh (not packaged in Debian 12)
@@ -39,7 +40,7 @@ rm -rf "$TMP"
 
 # The TermOS screen: tmux grid, neofetch logo, keys
 sudo install -d /usr/local/share/termos
-sudo install -m 755 "$DIR/screen/termos-screen" /usr/local/bin/
+sudo install -m 755 "$DIR/screen/termos-screen" "$DIR/screen/termos-session" /usr/local/bin/
 sudo rm -f /usr/local/bin/termos-cow
 for f in tmux.conf neofetch.conf termos-logo.txt kbdconfig; do
   sudo install -m 644 "$DIR/screen/$f" "/usr/local/share/termos/$f"

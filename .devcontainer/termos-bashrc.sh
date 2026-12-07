@@ -53,8 +53,10 @@ help-termos() {
   open <name>       start an app, e.g. open firefox
   win               list open apps, pick one to bring to the front
   dash              welcome screen
-  restart-termos    reload the desktop (after an update)
+  restart-termos    rebuild the TermOS screen (after an update)
   exit-termos       close the desktop (termos-start brings it back)
+  wifi              connect to Wi-Fi (on the TermOS ISO)
+  sudo apt install <app>   add more apps
 
   zoom              make this shell fill the screen (again to go back)
 
@@ -66,10 +68,14 @@ help-termos() {
 HELP
 }
 
+# restart-termos -> rebuild the TermOS screen (the session brings it back)
 restart-termos() {
-  setsid -f bash -c 'sleep 3; termos-start' >/dev/null 2>&1
-  exit-termos
+  tmux -L termos kill-server 2>/dev/null
+  pkill -u "$USER" -x xfce4-terminal
 }
+
+# wifi -> connect to a network (TermOS ISO)
+wifi() { nmtui; }
 
 exit-termos() {
   touch "$HOME/.cache/termos-exit"

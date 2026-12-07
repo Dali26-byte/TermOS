@@ -1,0 +1,41 @@
+name: Build TermOS ISO
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "iso/**"
+      - ".devcontainer/screen/**"
+      - ".devcontainer/termos-bashrc.sh"
+      - ".devcontainer/termos-terminalrc"
+      - ".github/workflows/build-iso.yml"
+permissions:
+  contents: write
+concurrency:
+  group: build-iso
+  cancel-in-progress: true
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: debian:bookworm
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ISO
+        run: bash iso/build.sh
+      - name: Publish to the "TermOS 1.0" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: TermOS 1.0
+          make_latest: true
+          overwrite_files: true
+          files: |
+            out/termos-1.0-amd64.iso
+            out/termos-1.0-amd64.iso.sha256
+          body: |
+            TermOS 1.0, based on Debian 12. Boots straight into the TermOS screen.
+            Write termos-1.0-amd64.iso to a USB stick (Rufus, balenaEtcher or Ventoy),
+            boot from it, and pick Start TermOS to try it, or Install to put it on a disk.

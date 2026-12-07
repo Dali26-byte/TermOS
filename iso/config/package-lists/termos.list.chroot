@@ -1,0 +1,64 @@
+# --- live system ---
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+user-setup
+sudo
+locales
+console-setup
+keyboard-configuration
+
+# --- screen ---
+xserver-xorg-core
+xserver-xorg-video-all
+xserver-xorg-input-all
+xinit
+x11-xserver-utils
+matchbox-window-manager
+xfce4-terminal
+dbus-x11
+libgtk-3-bin
+fonts-jetbrains-mono
+fonts-dejavu-core
+
+# --- TermOS screen tools ---
+tmux
+neofetch
+tty-clock
+cmatrix
+cbonsai
+libaa-bin
+libcurses-perl
+fzf
+wmctrl
+htop
+
+# --- default apps ---
+firefox-esr
+mousepad
+thunar
+ristretto
+mpv
+
+# --- sound ---
+pipewire
+pipewire-pulse
+wireplumber
+alsa-utils
+
+# --- network and hardware ---
+network-manager
+wpasupplicant
+firmware-linux-free
+firmware-misc-nonfree
+firmware-realtek
+firmware-iwlwifi
+firmware-atheros
+ca-certificates
+curl
+
+# --- everyday terminal ---
+nano
+less
+bash-completion

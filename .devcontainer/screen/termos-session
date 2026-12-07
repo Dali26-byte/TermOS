@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# The TermOS desktop session: matchbox (every window full screen, no title
+# bar, nothing to minimize or resize) + the full-screen TermOS terminal,
+# which comes back whenever it is closed. Used by the ISO (.xinitrc) and
+# by the Codespace (termos-start).
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null; then
+  eval "$(dbus-launch --sh-syntax)"
+fi
+export GTK_THEME=Adwaita:dark
+xsetroot -solid black -cursor_name left_ptr
+xset s off -dpms 2>/dev/null
+matchbox-window-manager -use_titlebar no -use_cursor yes \
+  -kbdconfig /usr/local/share/termos/kbdconfig &
+WM=$!
+sleep 1
+FLAG="$HOME/.cache/termos-exit"
+mkdir -p "$HOME/.cache"; rm -f "$FLAG"
+while [ ! -f "$FLAG" ]; do
+  xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
+    --hide-borders --fullscreen --title="TermOS" -x termos-screen
+  sleep 1
+done
+rm -f "$FLAG"
+tmux -L termos kill-server 2>/dev/null
+kill "$WM" 2>/dev/null
