@@ -10,23 +10,22 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/devcontainers/base:bookworm
-      options: --user vscode --shm-size=1g
+      options: --shm-size=1g
     steps:
       - uses: actions/checkout@v4
       - name: Setup (same as Codespace)
-        run: bash .devcontainer/setup.sh
+        run: sudo -u vscode -H bash .devcontainer/setup.sh
       - name: Start TermOS screen
         run: |
-          export HOME=/home/vscode
-          bash .devcontainer/termos-start.sh
+          sudo -u vscode -H bash .devcontainer/termos-start.sh
           sleep 8
           pgrep -a Xvnc; pgrep -a xfwm4; pgrep -a xfce4-terminal
           curl -fsS -o /dev/null http://localhost:6080/vnc.html && echo "noVNC page OK"
       - name: Screenshot
         run: |
-          sudo apt-get install -y --no-install-recommends x11-apps imagemagick
+          apt-get install -y --no-install-recommends x11-apps imagemagick
           mkdir -p docs
-          DISPLAY=:1 xwd -root -silent | convert xwd:- docs/screenshot.png
+          sudo -u vscode -H env DISPLAY=:1 xwd -root -silent | convert xwd:- docs/screenshot.png
           ls -la docs
       - name: Save screenshot to repo
         run: |
