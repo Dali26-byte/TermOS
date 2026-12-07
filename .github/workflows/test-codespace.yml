@@ -1,0 +1,41 @@
+name: Test TermOS screen
+on:
+  workflow_dispatch:
+  push:
+    paths: [".devcontainer/**", ".github/workflows/test-codespace.yml"]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/devcontainers/base:bookworm
+      options: --user vscode --shm-size=1g
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup (same as Codespace)
+        run: bash .devcontainer/setup.sh
+      - name: Start TermOS screen
+        run: |
+          export HOME=/home/vscode
+          bash .devcontainer/termos-start.sh
+          sleep 8
+          pgrep -a Xvnc; pgrep -a xfwm4; pgrep -a xfce4-terminal
+          curl -fsS -o /dev/null http://localhost:6080/vnc.html && echo "noVNC page OK"
+      - name: Screenshot
+        run: |
+          sudo apt-get install -y --no-install-recommends x11-apps imagemagick
+          mkdir -p docs
+          DISPLAY=:1 xwd -root -silent | convert xwd:- docs/screenshot.png
+          ls -la docs
+      - name: Save screenshot to repo
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshot.png
+          git commit -m "Screenshot from test run [skip ci]" || exit 0
+          git push
+      - name: Logs on failure
+        if: failure()
+        run: cat /home/vscode/.cache/termos/*.log || true
