@@ -1,4 +1,5 @@
 # >>> TermOS >>>
+export TZ=Asia/Kolkata
 # open           -> pick an installed app from a searchable list
 # open firefox   -> start that app directly
 open() {

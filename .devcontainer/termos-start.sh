@@ -3,6 +3,7 @@
 # shown in the browser through noVNC on port 6080.
 set -u
 export DISPLAY=:1
+export TZ=Asia/Kolkata
 LOG="$HOME/.cache/termos"
 mkdir -p "$LOG"
 
@@ -25,12 +26,19 @@ if ! pgrep -x xfwm4 >/dev/null; then
     eval "$(dbus-launch --sh-syntax)"
     xsetroot -solid black
     xsetroot -cursor_name left_ptr
+    # Look: dark theme, every window opens centred
+    xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s Adwaita-dark
+    xfconf-query -c xfwm4 -p /general/theme -n -t string -s Default
+    xfconf-query -c xfwm4 -p /general/placement_mode -n -t string -s center
+    xfconf-query -c xfwm4 -p /general/placement_ratio -n -t int -s 100
+    xfconf-query -c xfwm4 -p /general/title_alignment -n -t string -s center
+    export GTK_THEME=Adwaita:dark
     xfsettingsd &
     xfwm4 --compositor=off &
     FLAG="$HOME/.cache/termos-exit"
     rm -f "$FLAG"
     while [ ! -f "$FLAG" ]; do
-      xfce4-terminal --disable-server --geometry=110x32 --title="TermOS"
+      xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar --geometry=110x32 --title="TermOS"
       sleep 1
     done
     rm -f "$FLAG"
