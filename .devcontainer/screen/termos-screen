@@ -11,7 +11,7 @@ if ! $T has-session -t termos 2>/dev/null; then
   sleep 0.5   # let the window manager make the window full screen first
   $T new-session -d -s termos -x "$(tput cols)" -y "$(tput lines)" "$(loop termos-cow)"
   cow=$($T display -p -t termos '#{pane_id}')
-  bon=$($T split-window -v -l 52% -t "$cow" -P -F '#{pane_id}' "sleep 3; $(loop 'cbonsai -l -t 0.03 -L 40; sleep 4')")
+  bon=$($T split-window -v -l 52% -t "$cow" -P -F '#{pane_id}' "sleep 3; $(loop 'cbonsai -l -i -t 0.03 -w 5')")
   clk=$($T split-window -h -l 75% -t "$cow" -P -F '#{pane_id}' "$(loop 'tty-clock -c -C 2')")
   mtx=$($T split-window -h -l 67% -t "$clk" -P -F '#{pane_id}' "$(loop 'cmatrix -b -u 6 -C green')")
   $T split-window -h -l 50% -t "$mtx" "$(loop "aafire -driver curses")"
