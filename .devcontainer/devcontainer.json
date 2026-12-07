@@ -1,0 +1,11 @@
+{
+  "name": "TermOS",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "runArgs": ["--shm-size=1g"],
+  "forwardPorts": [6080],
+  "portsAttributes": {
+    "6080": { "label": "TermOS screen", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/termos-start.sh"
+}
