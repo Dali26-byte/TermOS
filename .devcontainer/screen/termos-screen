@@ -26,7 +26,7 @@ if ! $T has-session -t termos 2>/dev/null; then
   bon=$($T split-window -v -l 52% -t "$aq" -P -F '#{pane_id}' "sleep 3; $(loop 'cbonsai -l -i -t 0.03 -w 5')")
   clk=$($T split-window -h -l 75% -t "$aq" -P -F '#{pane_id}' "$(loop "tty-clock -c -C $CC")")
   mtx=$($T split-window -h -l 67% -t "$clk" -P -F '#{pane_id}' "$(loop "cmatrix -b -u 6 -C $MC")")
-  fire=$($T split-window -h -l 50% -t "$mtx" -P -F '#{pane_id}' "$(loop "aafire -driver curses")")
+  fire=$($T split-window -h -l 50% -t "$mtx" -P -F '#{pane_id}' "$(loop "TERM=xterm-mono aafire -driver curses")")
   pip=$($T split-window -h -l 75% -t "$bon" -P -F '#{pane_id}' "$(loop 'pipes.sh -p 3 -f 25 -r 3000 -R')")
   sh=$($T split-window -h -l 67% -t "$pip" -P -F '#{pane_id}' "while :; do bash -i; done")
   # Aquarium and fire take the theme colour
