@@ -1,0 +1,518 @@
+#!/usr/bin/env python3
+# TermOS "dex" layout panels (the sci-fi layout: `layout dex`).
+#   termos-dex panel            left column: clock, system, CPU, memory, top processes
+#   termos-dex net              right column: network status, globe, traffic
+#   termos-dex files [PANE]     bottom: the files in the shell's current folder
+# Colours follow the theme (~/.config/termos/theme) live.
+"""termos-dex panel | net | files [tmux-pane]"""
+import curses, math, os, shutil, socket, subprocess, sys, threading, time
+
+CFG = os.path.expanduser("~/.config/termos")
+THEME_COL = {"blue": 4, "amber": 3, "purple": 5, "pink": 5, "red": 1,
+             "cyan": 6, "white": 7, "green": 2}
+SPARK = " ▁▂▃▄▅▆▇█"
+SEG = {"0": ["╭─╮", "│ │", "╰─╯"], "1": ["  ╷", "  │", "  ╵"], "2": ["╶─╮", "╭─╯", "╰─╴"],
+       "3": ["╶─╮", " ─┤", "╶─╯"], "4": ["╷ ╷", "╰─┤", "  ╵"], "5": ["╭─╴", "╰─╮", "╶─╯"],
+       "6": ["╭─╴", "├─╮", "╰─╯"], "7": ["╶─╮", "  │", "  ╵"], "8": ["╭─╮", "├─┤", "╰─╯"],
+       "9": ["╭─╮", "╰─┤", "╶─╯"], ":": [" ", "·", "·"]}
+
+
+def rd(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def theme_now():
+    t = rd(os.path.join(CFG, "theme"), "green")
+    return t if t in THEME_COL else "green"
+
+
+def human(n):
+    for u in ("B", "K", "M", "G", "T"):
+        if abs(n) < 1024 or u == "T":
+            return f"{n:.0f}{u}" if u == "B" else f"{n:.1f}{u}"
+        n /= 1024.0
+
+
+def graph(put, y, x, vals, width, rows, top, attr):
+    """A bar graph `rows` lines tall, newest on the right."""
+    vals = list(vals)[-width:]
+    for r in range(rows):
+        x0 = x + width - len(vals)
+        for i, v in enumerate(vals):
+            lvl = v / top * rows * 8 - (rows - 1 - r) * 8
+            ch = SPARK[min(8, max(0, int(lvl)))]
+            if ch != " ":
+                put(y + r, x0 + i, ch, attr)
+
+
+def spark(vals, width, top=100.0):
+    vals = list(vals)[-width:]
+    s = "".join(SPARK[min(8, max(0, int(round(v / top * 8))))] for v in vals)
+    return s.rjust(width)
+
+
+class Pane:
+    def __init__(self, scr):
+        self.scr = scr
+        curses.curs_set(0)
+        scr.nodelay(True)
+        try:
+            curses.start_color()
+            curses.use_default_colors()
+        except curses.error:
+            pass
+        self.theme = None
+        self.colours()
+
+    def colours(self):
+        t = theme_now()
+        if t == self.theme:
+            return
+        self.theme = t
+        c = THEME_COL[t]
+        try:
+            curses.init_pair(1, c, -1)
+            curses.init_pair(2, 8 if curses.COLORS > 8 else c, -1)
+            curses.init_pair(3, 7, -1)
+            curses.init_pair(4, 1, -1)
+            self.A = curses.color_pair(1) | curses.A_BOLD
+            self.a = curses.color_pair(1)
+            self.D = curses.color_pair(2) | (0 if curses.COLORS > 8 else curses.A_DIM)
+            self.W = curses.color_pair(3)
+            self.R = curses.color_pair(4) | curses.A_BOLD
+        except curses.error:
+            self.A = curses.A_BOLD; self.a = 0; self.D = curses.A_DIM; self.W = 0; self.R = curses.A_BOLD
+
+    def put(self, y, x, txt, attr=0):
+        h, w = self.scr.getmaxyx()
+        if y < 0 or y >= h or x >= w:
+            return
+        txt = str(txt)[: max(0, w - x - (1 if y == h - 1 else 0))]
+        try:
+            self.scr.addstr(y, x, txt, attr)
+        except curses.error:
+            pass
+
+    def header(self, y, left, right="", keep_case=False):
+        w = self.scr.getmaxyx()[1]
+        self.put(y, 0, "─" * w, self.D)
+        self.put(y, 0, left.upper() + " ", self.a)
+        if right:
+            right = right if keep_case else right.upper()
+            self.put(y, max(len(left) + 2, w - len(right) - 1), " " + right, self.D)
+
+    def label_row(self, y, items, width):
+        n = len(items)
+        cw = max(1, width // n)
+        for i, (k, v) in enumerate(items):
+            self.put(y, i * cw, k.upper()[: cw - 1], self.D)
+            self.put(y + 1, i * cw, str(v)[: cw - 1], self.W)
+
+    def loop(self, draw, tick=1.0):
+        last = 0
+        while True:
+            ch = self.scr.getch()
+            if ch in (ord("q"),):
+                return
+            now = time.time()
+            if now - last >= tick or ch == curses.KEY_RESIZE:
+                last = now
+                self.colours()
+                self.scr.erase()
+                draw()
+                self.scr.noutrefresh()
+                curses.doupdate()
+            time.sleep(0.05)
+
+
+# ---------------- left column ----------------
+class Panel(Pane):
+    def __init__(self, scr):
+        super().__init__(scr)
+        self.prev_cpu = None
+        self.hist = [[], []]
+        self.prev_proc = {}
+        self.prev_total = None
+        self.ncpu = os.cpu_count() or 1
+        self.model = "CPU"
+        for line in rd("/proc/cpuinfo").splitlines():
+            if line.startswith("model name"):
+                self.model = line.split(":", 1)[1].strip()
+                break
+        for junk in ("(R)", "(TM)", "CPU", "Processor", "  "):
+            self.model = self.model.replace(junk, " ")
+        self.model = " ".join(self.model.split())
+        dmi = "/sys/class/dmi/id/"
+        self.vendor = rd(dmi + "sys_vendor", "unknown") or "unknown"
+        self.product = rd(dmi + "product_name", "unknown") or "unknown"
+        chassis = {"3": "Desktop", "4": "Desktop", "6": "Tower", "7": "Tower", "8": "Portable",
+                   "9": "Laptop", "10": "Notebook", "13": "All-in-one", "14": "Notebook",
+                   "17": "Server", "23": "Server", "30": "Tablet", "31": "Convertible", "1": "Other"}
+        self.chassis = chassis.get(rd(dmi + "chassis_type"), "Other")
+        if os.path.exists("/.dockerenv") or os.environ.get("CODESPACES"):
+            self.chassis = "Container"
+
+    def cpu_now(self):
+        lines = [l.split() for l in rd("/proc/stat").splitlines() if l.startswith("cpu") and l[3] != " "]
+        res = []
+        for l in lines:
+            v = list(map(int, l[1:9]))
+            idle = v[3] + v[4]
+            res.append((sum(v), idle))
+        usage = []
+        if self.prev_cpu and len(self.prev_cpu) == len(res):
+            for (t, i), (pt, pi) in zip(res, self.prev_cpu):
+                dt = t - pt
+                usage.append(0.0 if dt <= 0 else 100.0 * (1 - (i - pi) / dt))
+        self.prev_cpu = res
+        return usage
+
+    def procs(self):
+        total = sum(map(int, rd("/proc/stat").splitlines()[0].split()[1:9]))
+        cur = {}
+        names = {}
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            st = rd(f"/proc/{pid}/stat")
+            if not st:
+                continue
+            try:
+                name = st[st.index("(") + 1: st.rindex(")")]
+                f = st[st.rindex(")") + 2:].split()
+                cur[pid] = int(f[11]) + int(f[12])
+                names[pid] = (name, int(f[21]))
+            except (ValueError, IndexError):
+                continue
+        out = []
+        if self.prev_total:
+            dt = max(1, total - self.prev_total)
+            mem_total = self.mem().get("MemTotal", 1) * 1024
+            page = os.sysconf("SC_PAGE_SIZE")
+            for pid, t in cur.items():
+                d = t - self.prev_proc.get(pid, t)
+                rss = rd(f"/proc/{pid}/statm").split()
+                mem = (int(rss[1]) * page / mem_total * 100) if len(rss) > 1 else 0
+                out.append((100.0 * d / dt * self.ncpu, mem, pid, names[pid][0]))
+        self.prev_proc, self.prev_total = cur, total
+        out.sort(reverse=True)
+        return out, len(cur)
+
+    def mem(self):
+        m = {}
+        for l in rd("/proc/meminfo").splitlines():
+            k, v = l.split(":", 1)
+            m[k] = int(v.split()[0])
+        return m
+
+    def power(self):
+        base = "/sys/class/power_supply"
+        try:
+            for d in os.listdir(base):
+                if rd(f"{base}/{d}/type") == "Battery":
+                    cap = rd(f"{base}/{d}/capacity", "?")
+                    st = rd(f"{base}/{d}/status", "")
+                    return f"{cap}%" + ("+" if st == "Charging" else "")
+        except OSError:
+            pass
+        return "AC"
+
+    def temp(self):
+        best = None
+        for z in range(10):
+            v = rd(f"/sys/class/thermal/thermal_zone{z}/temp")
+            if v.lstrip("-").isdigit():
+                t = int(v) / 1000
+                best = t if best is None else max(best, t)
+        return f"{best:.0f}°C" if best is not None else "--"
+
+    def freq(self):
+        lo = rd("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_min_freq")
+        hi = rd("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")
+        f = lambda v: f"{int(v) / 1e6:.2f}GHz" if v.isdigit() else "--"
+        if not hi:
+            for l in rd("/proc/cpuinfo").splitlines():
+                if l.startswith("cpu MHz"):
+                    mhz = float(l.split(":")[1])
+                    return f"{mhz / 1000:.2f}GHz", f"{mhz / 1000:.2f}GHz"
+        return f(lo), f(hi)
+
+    def draw(self):
+        h, w = self.scr.getmaxyx()
+        y = 0
+        self.header(y, "panel", "system"); y += 2
+        # clock
+        t = time.strftime("%H:%M:%S")
+        cw = sum(len(SEG[c][0]) + 1 for c in t) - 1
+        x0 = max(0, (w - cw) // 2)
+        for r in range(3):
+            x = x0
+            for c in t:
+                self.put(y + r, x, SEG[c][r], self.A)
+                x += len(SEG[c][0]) + 1
+        y += 4
+        up = float(rd("/proc/uptime", "0").split()[0])
+        d, rem = divmod(int(up), 86400)
+        upt = (f"{d}d" if d else "") + time.strftime("%H:%M", time.gmtime(rem))
+        self.label_row(y, [(time.strftime("%Y"), time.strftime("%b %d").upper()),
+                           ("uptime", upt), ("type", "linux"), ("power", self.power())], w)
+        y += 3
+        self.label_row(y, [("maker", self.vendor), ("model", self.product), ("chassis", self.chassis)], w)
+        y += 3
+        # cpu
+        usage = self.cpu_now()
+        self.header(y, "cpu usage", self.model[: max(0, w - 12)]); y += 1
+        if usage:
+            half = max(1, len(usage) // 2)
+            groups = [usage[:half], usage[half:] or usage[:half]]
+            for i, g in enumerate(groups):
+                self.hist[i].append(sum(g) / len(g))
+                self.hist[i] = self.hist[i][-200:]
+        labels = [f"#1-{max(1, self.ncpu // 2)}", f"#{max(1, self.ncpu // 2) + 1}-{self.ncpu}"] if self.ncpu > 1 else ["#1", "#1"]
+        for i in range(2 if self.ncpu > 1 else 1):
+            hv = self.hist[i]
+            avg = sum(hv[-10:]) / len(hv[-10:]) if hv else 0
+            self.put(y, 0, labels[i], self.W)
+            self.put(y + 1, 0, f"Avg.{avg:3.0f}%", self.D)
+            self.put(y + 1, 10, "·" * max(0, w - 10), self.D)
+            graph(self.put, y, 10, hv, max(1, w - 10), 2, 100.0, self.A)
+            y += 3
+        lo, hi = self.freq()
+        procs, ntasks = self.procs()
+        self.label_row(y, [("temp", self.temp()), ("min", lo), ("max", hi), ("tasks", ntasks)], w)
+        y += 3
+        # memory
+        m = self.mem()
+        tot = m.get("MemTotal", 1); avail = m.get("MemAvailable", 0)
+        used = tot - avail
+        self.header(y, "memory", f"using {used / 1048576:.1f} of {tot / 1048576:.1f} GiB"); y += 1
+        rows = 3
+        cols = max(1, w)
+        cells = rows * cols
+        on = int(round(used / tot * cells))
+        for r in range(rows):
+            line_on = min(cols, max(0, on - r * cols))
+            self.put(y + r, 0, "•" * line_on, self.a)
+            self.put(y + r, line_on, "·" * (cols - line_on), self.D)
+        y += rows
+        st = m.get("SwapTotal", 0); su = st - m.get("SwapFree", 0)
+        bw = max(1, w - 18)
+        fill = int(bw * (su / st)) if st else 0
+        self.put(y, 0, "SWAP", self.D)
+        self.put(y, 5, "━" * fill, self.A)
+        self.put(y, 5 + fill, "─" * (bw - fill), self.D)
+        self.put(y, w - 12, f"{su / 1048576:5.1f} GiB".rjust(11), self.W)
+        y += 2
+        # processes
+        self.header(y, "top processes", "cpu   mem"); y += 1
+        for cpu, mem, pid, name in procs[: max(0, h - y)]:
+            self.put(y, 0, pid.ljust(7), self.D)
+            self.put(y, 7, name[: max(1, w - 22)], self.W)
+            self.put(y, w - 14, f"{cpu:5.1f}%", self.a)
+            self.put(y, w - 7, f"{mem:5.1f}%", self.D)
+            y += 1
+
+
+# ---------------- right column ----------------
+class Net(Pane):
+    def __init__(self, scr):
+        super().__init__(scr)
+        self.ping = "--"
+        self.prev = None
+        self.down, self.up = [], []
+        self.ang = 0.0
+        self.pts = []
+        for lat in range(-80, 90, 10):
+            n = max(8, int(44 * math.cos(math.radians(lat))))
+            for k in range(n):
+                self.pts.append((math.radians(lat), 2 * math.pi * k / n))
+        threading.Thread(target=self.pinger, daemon=True).start()
+
+    def iface(self):
+        for l in rd("/proc/net/route").splitlines()[1:]:
+            f = l.split()
+            if len(f) > 2 and f[1] == "00000000":
+                return f[0]
+        return None
+
+    def ipv4(self):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("1.1.1.1", 53))
+            ip = s.getsockname()[0]
+            s.close()
+            return ip
+        except OSError:
+            return "--"
+
+    def pinger(self):
+        while True:
+            try:
+                out = subprocess.run(["ping", "-c1", "-W2", "1.1.1.1"], capture_output=True, text=True, timeout=4).stdout
+                ms = [p for p in out.split() if p.startswith("time=")]
+                self.ping = ms[0][5:].split(".")[0] + "ms" if ms else "--"
+            except (OSError, subprocess.SubprocessError):
+                self.ping = "--"
+            time.sleep(10)
+
+    def counters(self, ifc):
+        for l in rd("/proc/net/dev").splitlines()[2:]:
+            name, data = l.split(":", 1)
+            if name.strip() == ifc:
+                f = data.split()
+                return int(f[0]), int(f[8])
+        return None
+
+    def globe(self, y, h, w):
+        # a slowly turning dotted globe, brighter on the near side
+        r = min(w / 2 - 1, h - 1)
+        cx, cy = w / 2, y + h / 2
+        grid = {}
+        for lat, lon in self.pts:
+            lo = lon + self.ang
+            x3 = math.cos(lat) * math.sin(lo)
+            z3 = math.cos(lat) * math.cos(lo)
+            y3 = math.sin(lat)
+            sx = int(round(cx + x3 * r))
+            sy = int(round(cy - y3 * r / 2))
+            if z3 > grid.get((sy, sx), -2):
+                grid[(sy, sx)] = z3
+        for (sy, sx), z in grid.items():
+            if z > 0.35:
+                self.put(sy, sx, "•", self.A)
+            elif z > -0.2:
+                self.put(sy, sx, "·", self.a)
+            else:
+                self.put(sy, sx, "·", self.D)
+        self.ang += 0.08
+
+    def draw(self):
+        h, w = self.scr.getmaxyx()
+        ifc = self.iface()
+        y = 0
+        self.header(y, "network status", f"if {ifc or 'none'}"); y += 2
+        self.label_row(y, [("state", "online" if ifc else "offline"), ("ipv4", self.ipv4() if ifc else "--"),
+                           ("ping", self.ping)], w)
+        y += 3
+        gh = max(4, min(14, h - y - 12))
+        self.header(y, "world view", "lat/lon"); y += 1
+        self.globe(y, gh, w)
+        y += gh + 1
+        # traffic
+        c = self.counters(ifc) if ifc else None
+        now = time.time()
+        if c and self.prev:
+            dt = max(0.1, now - self.prev[2])
+            self.down.append((c[0] - self.prev[0]) / dt)
+            self.up.append((c[1] - self.prev[1]) / dt)
+            self.down, self.up = self.down[-200:], self.up[-200:]
+        if c:
+            self.prev = (c[0], c[1], now)
+        self.header(y, "network traffic", "up / down"); y += 1
+        top = max([1024.0] + self.down[-w:] + self.up[-w:])
+        rows = max(1, (h - y - 3) // 2)
+        for name, series, attr in (("down", self.down, self.A), ("up", self.up, self.a)):
+            self.put(y + rows - 1, 0, "·" * w, self.D)
+            graph(self.put, y, 0, series, w, rows, top, attr)
+            cur = series[-1] if series else 0
+            self.put(y, 0, f"{name} {human(cur)}/s ", self.W)
+            y += rows
+        tot = f"total ↓{human(c[0])} ↑{human(c[1])}" if c else "total --"
+        self.put(h - 1, 0, tot, self.D)
+
+    def run(self):
+        self.loop(self.draw, tick=1.0)
+
+
+# ---------------- bottom: files ----------------
+class Files(Pane):
+    def __init__(self, scr, pane):
+        super().__init__(scr)
+        self.pane = pane
+
+    def cwd(self):
+        if self.pane:
+            try:
+                out = subprocess.run(["tmux", "-L", "termos", "display", "-p", "-t", self.pane,
+                                      "#{pane_current_path}"], capture_output=True, text=True, timeout=2).stdout.strip()
+                if out:
+                    return out
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return os.path.expanduser("~")
+
+    def draw(self):
+        h, w = self.scr.getmaxyx()
+        d = self.cwd()
+        home = os.path.expanduser("~")
+        show = "~" + d[len(home):] if d.startswith(home) else d
+        self.header(0, "filesystem", show[-max(1, w - 14):], keep_case=True)
+        try:
+            names = sorted(os.listdir(d), key=lambda n: (not os.path.isdir(os.path.join(d, n)), n.lower()))
+        except OSError:
+            names = []
+        names = [n for n in names if not n.startswith(".")] or names
+        cell = 14
+        cols = max(1, w // cell)
+        rows = max(1, (h - 3) // 3)
+        items = [("..", True)] + [(n, os.path.isdir(os.path.join(d, n))) for n in names]
+        for i, (n, isdir) in enumerate(items[: cols * rows]):
+            r, c = divmod(i, cols)
+            x, y = c * cell, 2 + r * 3
+            icon = "▛▀▀▀▜" if isdir else "▛▀▀▜ "
+            icon2 = "▙▄▄▄▟" if isdir else "▙▄▄▟ "
+            if n == "..":
+                icon, icon2 = " ▲   ", " ┃   "
+            ic = x + (cell - 5) // 2
+            self.put(y, ic, icon, self.A if isdir else self.a)
+            self.put(y + 1, ic, icon2, self.A if isdir else self.a)
+            label = n if len(n) <= cell - 2 else n[: cell - 4] + "…"
+            self.put(y + 2, x + max(0, (cell - len(label)) // 2), label, self.W if isdir else self.D)
+        more = len(items) - cols * rows
+        try:
+            du = shutil.disk_usage(d)
+            pct = du.used / du.total * 100
+        except OSError:
+            pct = 0
+        bw = max(1, w - 28)
+        fill = int(bw * pct / 100)
+        self.put(h - 1, 0, f"mount / used {pct:3.0f}%", self.D)
+        self.put(h - 1, 20, "━" * fill, self.A)
+        self.put(h - 1, 20 + fill, "─" * (bw - fill), self.D)
+        if more > 0:
+            self.put(h - 1, w - 7, f"+{more}".rjust(6), self.D)
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "panel"
+    if mode == "panel":
+        curses.wrapper(run_panel)
+    elif mode == "net":
+        curses.wrapper(lambda s: Net(s).run())
+    elif mode == "files":
+        pane = sys.argv[2] if len(sys.argv) > 2 else None
+        curses.wrapper(lambda s: Files_run(s, pane))
+    else:
+        print(__doc__ or "termos-dex panel|net|files [pane]")
+        sys.exit(1)
+
+
+def run_panel(s):
+    p = Panel(s)
+    p.loop(p.draw, tick=1.0)
+
+
+def Files_run(s, pane):
+    f = Files(s, pane)
+    f.loop(f.draw, tick=1.5)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

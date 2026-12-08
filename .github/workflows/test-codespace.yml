@@ -28,7 +28,7 @@ jobs:
       - name: New commands
         run: |
           U="sudo -u vscode -H env TERM=xterm-256color"
-          for c in termos-help termos-status termos-files termos-music termos-games termos-saver termos-welcome termos-wallpaper termos-persist termos-install termos-update termos-wifi termos-lock termos-clock; do command -v $c >/dev/null && echo "ok $c" || { echo "MISSING $c"; exit 1; }; done
+          for c in termos-help termos-status termos-files termos-music termos-games termos-saver termos-welcome termos-wallpaper termos-persist termos-install termos-update termos-wifi termos-lock termos-clock termos-dex; do command -v $c >/dev/null && echo "ok $c" || { echo "MISSING $c"; exit 1; }; done
           $U termos-help | head -5
           echo "status: $($U termos-status)"
           $U termos-wifi
@@ -58,6 +58,9 @@ jobs:
           echo "== clock styles (typed in the shell pane, clock pane zoomed)"; CK=$($TM list-panes -a -F '#{pane_id} #{pane_start_command}' | awk '/termos-clock/{print $1; exit}'); echo "clock pane $CK"
           for st in analog dots big words binary minimal; do $TM send-keys -t "$SH" "clock $st" Enter; sleep 3; $TM resize-pane -Z -t "$CK"; sleep 2; shot screenshot-clock-$st; $TM capture-pane -p -t "$CK" | grep -v '^\s*$' | head -4; $TM resize-pane -Z -t "$CK"; sleep 1; done
           $TM send-keys -t "$SH" "clock digital" Enter; sleep 2; grep -i error /home/vscode/.cache/termos/panes.log | tail -5 || true
+          echo "== dex layout (typed in the shell pane)"; $TM send-keys -t "$SH" "layout dex" Enter; sleep 10; $TM list-sessions; shot screenshot-dex; $TM list-panes -t dex -F "#{pane_id} #{pane_width}x#{pane_height} #{pane_start_command}" | cut -c1-80; grep -i -A3 traceback /home/vscode/.cache/termos/panes.log | tail -8 || true
+          DS=$($TM list-panes -t dex -F "#{pane_id} #{pane_start_command}" | awk '/bash -i/{print $1; exit}'); $TM send-keys -t "$DS" "layout classic" Enter; sleep 6; $TM list-sessions
+          SH=$($TM list-panes -t termos -F "#{pane_id} #{pane_start_command}" | awk '/bash -i/{print $1; exit}'); echo "shell pane now $SH"
           echo "== saver (typed in the shell pane)"; $TM send-keys -t "$SH" "saver" Enter; sleep 5; $X wmctrl -l; shot screenshot-saver; $TM capture-pane -p -t "$SH" | grep -v '^\s*$' | tail -5
           $X xdotool key space; sleep 2; $X wmctrl -l
           echo "== music (typed in the shell pane)"; $TM send-keys -t "$SH" "music" Enter; sleep 6; $X wmctrl -l; shot screenshot-music; cat /home/vscode/.cache/termos/music.log || true; sudo -u vscode -H tmux -L termos-music list-panes -a || true; sudo -u vscode -H tmux -L termos-music list-clients || true; ps -ef | grep -E "cmus|cava|termos-music" | grep -v grep || true

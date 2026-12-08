@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# The TermOS main screen: one full-screen tmux grid.
-#  top:    aquarium | clock (style: `clock`) | matrix rain | fire
-#  bottom: bonsai | pipes | your shell (wide)
+# The TermOS main screen: one full-screen tmux grid, in one of two layouts
+# (`layout classic` / `layout dex`, saved in ~/.config/termos/layout).
+#  classic  top: aquarium | clock | matrix rain | fire
+#           bottom: bonsai | pipes | your shell (wide)
+#  dex      left: clock, system, CPU, memory, processes | centre: your shell,
+#           files under it | right: network, globe, traffic
+#   termos-screen               attach (building the saved layout if needed)
+#   termos-screen --switch L    from inside the screen: build L and move to it
 export PATH="$PATH:/usr/games"
 export TZ=Asia/Kolkata
 case "$(locale charmap 2>/dev/null)" in UTF-8) ;; *) export LANG=C.UTF-8; unset LC_ALL ;; esac
@@ -20,9 +25,14 @@ esac
 mkdir -p "$HOME/.cache/termos"
 loop() { printf "while :; do %s 2>>\"\$HOME/.cache/termos/panes.log\"; sleep 1; done" "$1"; }
 
-if ! $T has-session -t termos 2>/dev/null; then
-  sleep 0.5   # let the window manager make the window full screen first
-  $T new-session -d -s termos -x "$(tput cols)" -y "$(tput lines)" "sleep 3; $(loop 'TERM=xterm-mono asciiquarium')"
+LAYOUT=$(cat "$HOME/.config/termos/layout" 2>/dev/null || echo classic)
+case "$LAYOUT" in dex) SESS=dex ;; *) LAYOUT=classic; SESS=termos ;; esac
+
+size() { if [ -n "${TMUX:-}" ]; then $T display -p '#{client_width} #{client_height}'; else echo "$(tput cols) $(tput lines)"; fi; }
+
+build_classic() {
+  read -r W H < <(size)
+  $T new-session -d -s termos -x "$W" -y "$H" "sleep 3; $(loop 'TERM=xterm-mono asciiquarium')"
   aq=$($T display -p -t termos '#{pane_id}')
   bon=$($T split-window -v -l 52% -t "$aq" -P -F '#{pane_id}' "sleep 3; $(loop 'cbonsai -l -i -t 0.03 -w 5')")
   clk=$($T split-window -h -l 75% -t "$aq" -P -F '#{pane_id}' "$(loop 'termos-clock')")
@@ -38,5 +48,32 @@ if ! $T has-session -t termos 2>/dev/null; then
     $T set -p -t "$p" window-active-style "fg=$ACC"
   done
   $T select-pane -t "$sh"
+}
+
+build_dex() {
+  read -r W H < <(size)
+  LW=$(( W * 22 / 100 )); [ $LW -lt 30 ] && LW=30; [ $LW -gt 46 ] && LW=46
+  RW=$(( W * 20 / 100 )); [ $RW -lt 26 ] && RW=26; [ $RW -gt 40 ] && RW=40
+  $T new-session -d -s dex -x "$W" -y "$H" "$(loop 'termos-dex panel')"
+  pan=$($T display -p -t dex '#{pane_id}')
+  sh=$($T split-window -h -l $(( W - LW - 1 )) -t "$pan" -P -F '#{pane_id}' "while :; do bash -i; done")
+  $T split-window -h -l "$RW" -t "$sh" "$(loop 'termos-dex net')"
+  $T split-window -v -l 30% -t "$sh" "$(loop "termos-dex files $sh")"
+  $T select-pane -t "$sh"
+}
+
+if [ "${1:-}" = --switch ]; then
+  case "${2:-}" in dex) NEW=dex ;; classic) NEW=termos ;; *) echo "layouts: classic dex"; exit 1 ;; esac
+  OLD=$($T display -p '#{session_name}' 2>/dev/null)
+  $T has-session -t "$NEW" 2>/dev/null || { [ "$NEW" = dex ] && build_dex || build_classic; }
+  # move every client over, then close the old layout (its animations stop)
+  for c in $($T list-clients -F '#{client_name}'); do $T switch-client -c "$c" -t "$NEW"; done
+  [ -n "$OLD" ] && [ "$OLD" != "$NEW" ] && $T kill-session -t "$OLD"
+  exit 0
 fi
-exec $T attach -t termos
+
+if ! $T has-session -t "$SESS" 2>/dev/null; then
+  sleep 0.5   # let the window manager make the window full screen first
+  [ "$SESS" = dex ] && build_dex || build_classic
+fi
+exec $T attach -t "$SESS"

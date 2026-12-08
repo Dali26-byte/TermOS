@@ -12,6 +12,7 @@ cat <<HELP
   ${G}Look${N}
   theme             change colours (theme blue, theme amber ...)
   clock             change the clock: digital analog dots big binary words minimal
+  layout            switch the screen: classic (animations) or dex (sci-fi system panels)
   wallpaper on|off  faint TermOS wallpaper behind the terminal
   saver             start the screensaver now
   dash              welcome screen        welcome   the first-boot tour again

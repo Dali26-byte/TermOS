@@ -23,6 +23,7 @@ Stop the Codespace when you're done so your free hours last.
 | `games` | Tetris, Snake, 2048, Space Invaders, Pac-Man, Sudoku and more |
 | `theme` / `theme <name>` | colours: green, blue, amber, purple, red, pink, cyan, white |
 | `clock` / `clock <style>` | clock pane style: digital, analog, dots, big, binary, words, minimal (`clock next` cycles) |
+| `layout` / `layout dex` / `layout classic` | switch the screen layout: classic (animations) or dex (sci-fi panels: clock, system, CPU, memory, processes, network globe and traffic, files) |
 | `wallpaper on` / `off` | faint TermOS wallpaper behind the terminal |
 | `saver` | screensaver now (starts by itself after 5 min idle on the ISO) |
 | `lock` | lock screen (Alt+L, or 10 min idle on the ISO) |

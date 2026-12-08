@@ -95,6 +95,24 @@ clock() {
   echo "Clock set to $s."
 }
 
+# layout          -> pick a screen layout from a list
+# layout dex      -> the sci-fi layout (system panels, shell, files, network)
+# layout classic  -> the animated layout (aquarium, clock, matrix, fire ...)
+layout() {
+  local l="$1"
+  if [ -z "$l" ]; then
+    l=$(printf '%s\n' classic dex | fzf --prompt='layout > ' --height=8 --reverse)
+    [ -z "$l" ] && return
+  fi
+  case "$l" in classic|dex) ;; *) echo "Layouts: classic dex"; return 1 ;; esac
+  mkdir -p "$HOME/.config/termos"; echo "$l" > "$HOME/.config/termos/layout"
+  if [[ "${TMUX:-}" == */termos,* ]]; then
+    termos-screen --switch "$l"
+  else
+    echo "Layout set to $l. It shows the next time the screen starts (restart-termos)."
+  fi
+}
+
 zoom() { tmux -L termos resize-pane -Z; }
 
 # theme          -> pick a colour theme from a list

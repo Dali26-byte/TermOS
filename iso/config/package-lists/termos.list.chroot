@@ -87,3 +87,4 @@ e2fsprogs
 nano
 less
 bash-completion
+iputils-ping
