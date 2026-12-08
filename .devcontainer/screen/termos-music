@@ -15,11 +15,12 @@ if ! $T has-session -t music 2>/dev/null; then
     "cmus; $T kill-server"
   $T set -t music status-left " #[bold]TermOS music#[default]  5 = browse ~/Music, Enter = play, c = pause, q = quit "
   $T set -t music status-left-length 90
-  sleep 0.5
-  cmus-remote -C "add $HOME/Music" "view 2" 2>/dev/null
+  # load ~/Music into cmus in the background, so a slow start never blocks the window
+  ( sleep 1; timeout 5 cmus-remote -C "add $HOME/Music" "view 2" >/dev/null 2>&1 ) &
   if command -v cava >/dev/null; then
     $T split-window -v -l 30% -t music "while :; do cava; sleep 2; done"
     $T select-pane -t music:0.0
   fi
 fi
+echo "attaching" >&2
 exec $T attach -t music
