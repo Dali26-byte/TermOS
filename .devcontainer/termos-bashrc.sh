@@ -35,7 +35,7 @@ dash() {
   clear
   if command -v neofetch >/dev/null 2>&1; then
     neofetch --config /usr/local/share/termos/neofetch.conf \
-      --ascii /usr/local/share/termos/termos-neofetch-logo.txt --ascii_colors ${TERMOS_LOGO_COLOR:-10} 7 --colors ${TERMOS_LOGO_COLOR:-10} 7 7 ${TERMOS_LOGO_COLOR:-10} 7 7
+      --ascii /usr/local/share/termos/termos-logo.txt --ascii_colors ${TERMOS_LOGO_COLOR:-10} ${TERMOS_LOGO_COLOR:-10} --colors ${TERMOS_LOGO_COLOR:-10} 7 7 ${TERMOS_LOGO_COLOR:-10} 7 7
   else
     echo "  TermOS"
     echo "  $(date '+%A, %d %B %Y  %H:%M')"
