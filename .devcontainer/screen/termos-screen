@@ -7,22 +7,31 @@ export TZ=Asia/Kolkata
 T="tmux -L termos -f /usr/local/share/termos/tmux.conf"
 TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
 case "$TH" in
-  blue) MC=blue; CC=4 ;; amber) MC=yellow; CC=3 ;; purple|pink) MC=magenta; CC=5 ;;
-  red) MC=red; CC=1 ;; cyan) MC=cyan; CC=6 ;; white) MC=white; CC=7 ;; *) MC=green; CC=2 ;;
+  blue)   MC=blue;    CC=4; ACC="#5ab4ff" ;;
+  amber)  MC=yellow;  CC=3; ACC="#ffb000" ;;
+  purple) MC=magenta; CC=5; ACC="#c792ea" ;;
+  pink)   MC=magenta; CC=5; ACC="#ff79c6" ;;
+  red)    MC=red;     CC=1; ACC="#ff5f6d" ;;
+  cyan)   MC=cyan;    CC=6; ACC="#4fd6be" ;;
+  white)  MC=white;   CC=7; ACC="#ffffff" ;;
+  *)      MC=green;   CC=2; ACC="#5affaf" ;;
 esac
 mkdir -p "$HOME/.cache/termos"
 loop() { printf "while :; do %s 2>>\"\$HOME/.cache/termos/panes.log\"; sleep 1; done" "$1"; }
 
 if ! $T has-session -t termos 2>/dev/null; then
   sleep 0.5   # let the window manager make the window full screen first
-  $T new-session -d -s termos -x "$(tput cols)" -y "$(tput lines)" "sleep 3; $(loop asciiquarium)"
+  $T new-session -d -s termos -x "$(tput cols)" -y "$(tput lines)" "sleep 3; $(loop 'TERM=xterm-mono asciiquarium')"
   aq=$($T display -p -t termos '#{pane_id}')
   bon=$($T split-window -v -l 52% -t "$aq" -P -F '#{pane_id}' "sleep 3; $(loop 'cbonsai -l -i -t 0.03 -w 5')")
   clk=$($T split-window -h -l 75% -t "$aq" -P -F '#{pane_id}' "$(loop "tty-clock -c -C $CC")")
   mtx=$($T split-window -h -l 67% -t "$clk" -P -F '#{pane_id}' "$(loop "cmatrix -b -u 6 -C $MC")")
-  $T split-window -h -l 50% -t "$mtx" "$(loop "aafire -driver curses")"
+  fire=$($T split-window -h -l 50% -t "$mtx" -P -F '#{pane_id}' "$(loop "aafire -driver curses")")
   pip=$($T split-window -h -l 75% -t "$bon" -P -F '#{pane_id}' "$(loop 'pipes.sh -p 3 -f 25 -r 3000 -R')")
   sh=$($T split-window -h -l 67% -t "$pip" -P -F '#{pane_id}' "while :; do bash -i; done")
+  # Aquarium and fire take the theme colour
+  $T select-pane -t "$aq" -P "fg=$ACC"
+  $T select-pane -t "$fire" -P "fg=$ACC"
   $T select-pane -t "$sh"
 fi
 exec $T attach -t termos

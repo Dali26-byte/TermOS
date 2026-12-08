@@ -130,7 +130,7 @@ theme() {
   tmux -L termos source-file "$HOME/.config/termos/tmux-theme.conf" 2>/dev/null
   [ -f "$HOME/.config/termos/wallpaper" ] && termos-wallpaper on >/dev/null
   _termos_load_theme
-  echo "Theme set to $t. Type restart-termos to recolour the clock and rain too."
+  echo "Theme set to $t. Type restart-termos to recolour the clock, rain, aquarium and fire too."
 }
 _termos_load_theme
 
