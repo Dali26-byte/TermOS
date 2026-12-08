@@ -11,7 +11,7 @@ if [ "${1:-}" = --root ]; then ROOT=$2; SUDO=""; fi
 BIN="$ROOT/usr/local/bin"; SHARE="$ROOT/usr/local/share/termos"
 $SUDO install -d "$BIN" "$SHARE"
 for f in "$S"/termos-*; do [[ $f == *.txt ]] || $SUDO install -m 755 "$f" "$BIN/"; done
-$SUDO install -m 644 "$S/tmux.conf" "$S/neofetch.conf" "$S/termos-logo.txt" "$S/kbdconfig" "$S"/art/*.png "$SHARE/"
+$SUDO install -m 644 "$S/tmux.conf" "$S/neofetch.conf" "$S/termos-logo.txt" "$S/termos-neofetch-logo.txt" "$S/kbdconfig" "$S"/art/*.png "$SHARE/"
 $SUDO install -m 644 "$DIR/termos-bashrc.sh" "$SHARE/bashrc-block"
 $SUDO install -m 644 "$DIR/termos-terminalrc" "$SHARE/terminalrc"
 $SUDO rm -f "$BIN/termos-cow"
