@@ -51,4 +51,7 @@ jobs:
               pipes, bonsai or the terminal - and it fits that pane exactly, replacing the animation.
             - Right-click any pane: Put an open app here, Open a new app here, Give back the
               animation, Take the app out, Zoom, Lock. Alt+D docks an app into the current pane.
+            - Clean fit for every app, including ones you install later: an app that can't shrink
+              to a pane makes that pane grow to fit it (or zooms it on a small screen); an app
+              with a fixed or stepped size is centred in its pane.
             - Docked apps follow pane resizes and zoom; closing one brings the animation back.

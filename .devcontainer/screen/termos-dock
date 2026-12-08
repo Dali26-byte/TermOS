@@ -244,6 +244,76 @@ def rect(p, g):
     return (ox + p["x"] * cw, oy + p["y"] * ch, p["w"] * cw, p["h"] * ch)
 
 
+def size_hints(w):
+    """(min w, min h, max w, max h, base w, base h, inc w, inc h) the app asks for."""
+    mn, mx, base, inc = [0, 0], [1 << 15, 1 << 15], [0, 0], [1, 1]
+    try:
+        h = w.get_wm_normal_hints()
+        if h:
+            f = h.flags
+            if f & 16:  # PMinSize
+                mn = [h.min_width, h.min_height]
+            if f & 32:  # PMaxSize
+                mx = [h.max_width or mx[0], h.max_height or mx[1]]
+            if f & 256:  # PBaseSize
+                base = [h.base_width, h.base_height]
+            elif f & 16:
+                base = list(mn)
+            if f & 64:  # PResizeInc
+                inc = [max(1, h.width_inc), max(1, h.height_inc)]
+    except Exception:
+        pass
+    return mn + mx + base + inc
+
+
+def fit(w, target, actual=None):
+    """Where the app goes inside its pane: as big as the app allows, centred.
+    Returns (rect, need) where need is (w, h) when the app is bigger than the pane."""
+    x, y, tw, th = target
+    mnw, mnh, mxw, mxh, bw, bh, iw, ih = size_hints(w)
+    ww, hh = min(tw, mxw), min(th, mxh)
+    if iw > 1:
+        ww = bw + max(0, (ww - bw) // iw) * iw
+    if ih > 1:
+        hh = bh + max(0, (hh - bh) // ih) * ih
+    ww, hh = max(ww, mnw), max(hh, mnh)
+    if actual:                                   # the app refused the size we gave it
+        ww, hh = max(ww, actual[2]) if actual[2] > tw else ww, max(hh, actual[3]) if actual[3] > th else hh
+    need = (ww, hh) if ww > tw or hh > th else None
+    ww, hh = min(ww, tw) if need else ww, min(hh, th) if need else hh
+    return (x + (tw - ww) // 2, y + (th - hh) // 2, ww, hh), need
+
+
+def grow(pid, need, g):
+    """Make pane pid big enough for an app that cannot shrink to it; zoom it if the screen is too small."""
+    ox, oy, cw, ch = g
+    cs = client_size()
+    cols, rows = -(-need[0] // cw), -(-need[1] // ch)
+    if not cs or cols > cs[0] - 8 or rows > cs[1] - 4:
+        if tm("display", "-p", "-t", pid, "#{window_zoomed_flag}") != "1":
+            tm("resize-pane", "-Z", "-t", pid)
+        return
+    p = find_pane(pid)
+    if p and p["w"] < cols:
+        tm("resize-pane", "-t", pid, "-x", str(cols))
+    if p and p["h"] < rows:
+        tm("resize-pane", "-t", pid, "-y", str(rows))
+
+
+def put(pid, w, g):
+    """Fit app w into pane pid; grow the pane when the app is too big for it."""
+    p = find_pane(pid)
+    if not p:
+        return None
+    r, need = fit(w, rect(p, g))
+    if need:
+        grow(pid, need, g)
+        p = find_pane(pid)
+        r, _ = fit(w, rect(p, g))
+    place(w, r)
+    return r
+
+
 # ---------------- dock / undock ----------------
 def find_pane(pid):
     for p in panes():
@@ -306,7 +376,7 @@ def dock(pid, wid):
     show(w)
     g = grid()
     if g:
-        place(w, rect(find_pane(pid), g))
+        put(pid, w, g)
     wm("-ia", wid)
     return True
 
@@ -394,6 +464,8 @@ class Watch:
         self.last = {}          # window -> geometry seen last poll
         self.placed = {}        # docked window -> where we put it
         self.hidden_by_us = set()
+        self.ok = {}            # docked window -> (target, geometry it settled at)
+        self.tries = {}         # docked window -> (target, times we placed it there)
         self.drag = None        # window being dragged
         self.hover = None       # (pane, saved styles) highlighted under the pointer
 
@@ -457,7 +529,7 @@ class Watch:
                 continue
             if ST_FULL in st:
                 continue
-            target = rect(p, g)
+            target, _ = fit(w, rect(p, g))
             cur = geom(w)
             if not cur:
                 continue
@@ -470,7 +542,24 @@ class Watch:
                 self.drag = wid
                 docked.pop(wid, None)
                 continue
+            ok = self.ok.get(wid)
+            if ok and ok[0] == target and all(abs(a - b) <= 1 for a, b in zip(cur, ok[1])):
+                continue                           # the app's own size, already centred
             if not b1 and any(abs(a - b) > 1 for a, b in zip(cur, target)):
+                if self.tries.get(wid, (None, 0))[0] == target and self.tries[wid][1] >= 3:
+                    # the app keeps another size than we ask: make the pane fit the app
+                    if cur[2] > target[2] + 2 or cur[3] > target[3] + 2:
+                        grow(p["id"], (cur[2], cur[3]), g)
+                    else:                          # smaller: keep it centred in the pane
+                        c = (target[0] + (target[2] - cur[2]) // 2,
+                             target[1] + (target[3] - cur[3]) // 2, cur[2], cur[3])
+                        place(w, c)
+                        self.ok[wid] = (target, c)
+                    self.tries[wid] = (target, 0)
+                    self.placed[wid] = target
+                    continue
+                n = self.tries.get(wid, (None, 0))
+                self.tries[wid] = (target, n[1] + 1 if n[0] == target else 1)
                 place(w, target)
                 self.placed[wid] = target
             elif wid not in self.placed:
