@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+# TermOS clock pane. Draws the clock style saved in ~/.config/termos/clock,
+# in the theme colour, and switches live when you run `clock <style>` or `theme`.
+#   termos-clock            run the pane (used by termos-screen)
+#   termos-clock --list     print the styles
+import curses, math, os, shutil, signal, subprocess, sys, time
+
+STYLES = ["digital", "analog", "dots", "big", "binary", "words", "minimal"]
+CFG = os.path.expanduser("~/.config/termos")
+THEME_COL = {"blue": 4, "amber": 3, "purple": 5, "pink": 5, "red": 1,
+             "cyan": 6, "white": 7, "green": 2}
+
+
+def read(name, default):
+    try:
+        with open(os.path.join(CFG, name)) as f:
+            return f.read().strip() or default
+    except OSError:
+        return default
+
+
+def style_now():
+    s = read("clock", "digital")
+    return s if s in STYLES else "digital"
+
+
+def theme_now():
+    t = read("theme", "green")
+    return t if t in THEME_COL else "green"
+
+
+# ---------- small 5x7 font for the big clock ----------
+FONT = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    ":": ["0", "0", "1", "0", "1", "0", "0"],
+}
+
+# ---------- word clock grid ----------
+GRID = ["ITLISASAMPM", "ACQUARTERDC", "TWENTYFIVEX", "HALFSTENFTO", "PASTERUNINE",
+        "ONESIXTHREE", "FOURFIVETWO", "EIGHTELEVEN", "SEVENTWELVE", "TENSEOCLOCK"]
+W = {"IT": (0, 0, 2), "IS": (0, 3, 2), "A": (1, 0, 1), "QUARTER": (1, 2, 7),
+     "TWENTY": (2, 0, 6), "FIVE": (2, 6, 4), "HALF": (3, 0, 4), "TEN": (3, 5, 3),
+     "TO": (3, 9, 2), "PAST": (4, 0, 4), "OCLOCK": (9, 5, 6)}
+HOURS = [(8, 5, 6), (5, 0, 3), (6, 8, 3), (5, 6, 5), (6, 0, 4), (6, 4, 4), (5, 3, 3),
+         (8, 0, 5), (7, 0, 5), (4, 7, 4), (9, 0, 3), (7, 5, 6)]  # twelve, one .. eleven
+MIN_WORDS = {0: ["OCLOCK"], 5: ["FIVE", "PAST"], 10: ["TEN", "PAST"],
+             15: ["A", "QUARTER", "PAST"], 20: ["TWENTY", "PAST"],
+             25: ["TWENTY", "FIVE", "PAST"], 30: ["HALF", "PAST"],
+             35: ["TWENTY", "FIVE", "TO"], 40: ["TWENTY", "TO"],
+             45: ["A", "QUARTER", "TO"], 50: ["TEN", "TO"], 55: ["FIVE", "TO"]}
+
+
+class Clock:
+    def __init__(self, scr):
+        self.s = scr
+        curses.curs_set(0)
+        scr.nodelay(True)
+        try:
+            curses.start_color()
+            curses.use_default_colors()
+        except curses.error:
+            pass
+        self.set_colours()
+
+    def set_colours(self):
+        c = THEME_COL[theme_now()]
+        try:
+            curses.init_pair(1, c, -1)   # accent
+            curses.init_pair(2, 8 if curses.COLORS > 8 else c, -1)  # dim
+            self.A = curses.color_pair(1) | curses.A_BOLD
+            self.D = curses.color_pair(2) | (0 if curses.COLORS > 8 else curses.A_DIM)
+        except curses.error:
+            self.A, self.D = curses.A_BOLD, curses.A_DIM
+
+    def put(self, y, x, txt, attr=0):
+        h, w = self.s.getmaxyx()
+        if 0 <= y < h and x < w:
+            if x < 0:
+                txt, x = txt[-x:], 0
+            try:
+                self.s.addstr(y, x, txt[: max(0, w - x - (1 if y == h - 1 else 0))], attr)
+            except curses.error:
+                pass
+
+    def centre(self, y, txt, attr=0):
+        self.put(y, (self.s.getmaxyx()[1] - len(txt)) // 2, txt, attr)
+
+    # --- analog faces ---
+    def face(self, t, dots):
+        h, w = self.s.getmaxyx()
+        ry = max(3, (h - 2) // 2)
+        rx = min(ry * 2, (w - 2) // 2)          # cells are about twice as tall as wide
+        ry = max(3, min(ry, rx // 2 + 1))
+        cy, cx = h // 2, w // 2
+        pt = lambda a, r: (cy - round(math.cos(a) * ry * r), cx + round(math.sin(a) * rx * r))
+        for i in range(12):
+            y, x = pt(i * math.pi / 6, 1.0)
+            mark = ("●" if i % 3 == 0 else "•") if dots else ("█" if i % 3 == 0 else "▪")
+            self.put(y, x, mark, self.A if i % 3 == 0 else self.D)
+        sec = t.tm_sec
+        mn = t.tm_min + sec / 60
+        hr = (t.tm_hour % 12) + mn / 60
+        hands = [(hr / 12, 0.5, "■" if dots else "h", self.A, 1),
+                 (mn / 60, 0.78, "•" if dots else "m", self.A, 1),
+                 (sec / 60, 0.88, "·" if dots else "s", self.D, 2 if dots else 1)]
+        for frac, ln, ch, attr, step in hands:
+            a = frac * 2 * math.pi
+            n = int(max(rx, ry * 2) * ln)
+            for k in range(1, n + 1, step):
+                y, x = pt(a, ln * k / n)
+                self.put(y, x, ch, attr)
+        self.put(cy, cx, "◉" if dots else "O", self.A)
+        if not dots and h > 12:
+            self.centre(cy + ry // 2 + 1, time.strftime("%a %d %b", t), self.D)
+
+    # --- big digits ---
+    def big(self, t):
+        h, w = self.s.getmaxyx()
+        txt = time.strftime("%H:%M", t)
+        cols = sum(len(FONT[c][0]) + 1 for c in txt) - 1
+        px = 2 if cols * 2 <= w - 2 else 1
+        py = 2 if 7 * 2 + 3 <= h - 1 and px == 2 and w > 70 else 1
+        ox = (w - cols * px) // 2
+        oy = max(0, (h - 7 * py - 2) // 2)
+        x = ox
+        for c in txt:
+            g = FONT[c]
+            for r, row in enumerate(g):
+                for k, bit in enumerate(row):
+                    if bit == "1":
+                        for dy in range(py):
+                            self.put(oy + r * py + dy, x + k * px, "█" * px, self.A)
+            x += (len(g[0]) + 1) * px
+        self.put(oy + 7 * py - 1 - 2, ox + cols * px + 1, time.strftime("%S", t), self.D)
+        self.centre(oy + 7 * py + 1, time.strftime("%a %d %b %Y", t), self.D)
+
+    digital = big   # used only when tty-clock is missing
+
+    # --- binary (BCD) ---
+    def binary(self, t):
+        h, w = self.s.getmaxyx()
+        ds = time.strftime("%H%M%S", t)
+        colw = 3
+        width = 6 * colw + 2 * 2
+        ox = (w - width) // 2
+        oy = max(0, (h - 6) // 2)
+        for i, d in enumerate(ds):
+            v = int(d)
+            x = ox + i * colw + (i // 2) * 2
+            for b in range(4):
+                on = v >> (3 - b) & 1
+                self.put(oy + b, x, "●" if on else "○", self.A if on else self.D)
+            self.put(oy + 5, x, d, self.D)
+        for b, lab in enumerate(["8", "4", "2", "1"]):
+            self.put(oy + b, ox - 3, lab, self.D)
+
+    # --- word clock ---
+    def words(self, t):
+        h, w = self.s.getmaxyx()
+        m = t.tm_min
+        m5 = m - m % 5
+        hr = t.tm_hour % 12 + (1 if m5 >= 35 else 0)
+        lit = set()
+        for word in ["IT", "IS"] + MIN_WORDS[m5]:
+            r, c, n = W[word]
+            lit.update((r, c + k) for k in range(n))
+        r, c, n = HOURS[hr % 12]
+        lit.update((r, c + k) for k in range(n))
+        gap = 2 if 11 * 2 + 9 <= w else 1
+        width = 11 + 10 * (gap - 1)
+        ox = (w - width) // 2
+        oy = max(0, (h - 11) // 2)
+        for r, row in enumerate(GRID):
+            for c, ch in enumerate(row):
+                on = (r, c) in lit
+                self.put(oy + r, ox + c * gap, ch, self.A if on else self.D)
+        self.centre(oy + 10, " ".join("•" if k < m % 5 else " " for k in range(4)), self.A)
+
+    # --- minimal ---
+    def minimal(self, t):
+        h, w = self.s.getmaxyx()
+        self.centre(h // 2 - 1, time.strftime("%H:%M", t), self.A)
+        frac = (t.tm_sec + 1) / 60
+        bar = max(4, min(w - 4, 24))
+        on = int(bar * frac)
+        self.centre(h // 2, "━" * on + " " * (bar - on), self.D)
+        self.centre(h // 2 + 1, time.strftime("%A", t).lower(), self.D)
+
+    def run(self):
+        style, theme = style_now(), theme_now()
+        last = None
+        while True:
+            if style_now() != style:
+                return  # restart in the new style
+            if theme_now() != theme:
+                theme = theme_now()
+                self.set_colours()
+                last = None
+            try:
+                if self.s.getch() == ord("n"):   # n: next style
+                    nxt = STYLES[(STYLES.index(style) + 1) % len(STYLES)]
+                    with open(os.path.join(CFG, "clock"), "w") as f:
+                        f.write(nxt + "\n")
+                    return
+            except curses.error:
+                pass
+            t = time.localtime()
+            key = (t.tm_sec, self.s.getmaxyx())
+            if key != last:
+                last = key
+                self.s.erase()
+                getattr(self, {"analog": "face", "dots": "face"}.get(style, style))(
+                    *((t, style == "dots") if style in ("analog", "dots") else (t,)))
+                self.s.refresh()
+            time.sleep(0.1)
+
+
+def run_tty_clock():
+    """digital: the classic tty-clock, restarted when the style or theme changes."""
+    style, theme = style_now(), theme_now()
+    if not shutil.which("tty-clock"):
+        return False
+    p = subprocess.Popen(["tty-clock", "-c", "-C", str(THEME_COL[theme])])
+    try:
+        while p.poll() is None:
+            if style_now() != style or theme_now() != theme:
+                p.send_signal(signal.SIGTERM)
+                try:
+                    p.wait(2)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                break
+            time.sleep(0.5)
+    finally:
+        if p.poll() is None:
+            p.kill()
+    return True
+
+
+def main():
+    if "--list" in sys.argv:
+        print(" ".join(STYLES))
+        return
+    os.makedirs(CFG, exist_ok=True)
+    while True:
+        if style_now() == "digital" and run_tty_clock():
+            continue
+        try:
+            curses.wrapper(lambda s: Clock(s).run())
+        except KeyboardInterrupt:
+            return
+
+
+if __name__ == "__main__":
+    main()

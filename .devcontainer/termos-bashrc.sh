@@ -77,6 +77,24 @@ exit-termos() {
 
 lock() { termos-lock; }
 
+# clock          -> pick a clock style from a list
+# clock analog   -> switch straight to one (the clock pane changes live)
+# clock next     -> the next style
+clock() {
+  local styles s="$1"; styles=$(termos-clock --list)
+  if [ -z "$s" ]; then
+    s=$(printf '%s\n' $styles | fzf --prompt='clock > ' --height=12 --reverse)
+    [ -z "$s" ] && return
+  fi
+  if [ "$s" = next ]; then
+    local cur; cur=$(cat "$HOME/.config/termos/clock" 2>/dev/null || echo digital)
+    s=$(printf '%s\n' $styles | awk -v c="$cur" 'NR==1{f=$0} p{print; exit} $0==c{p=1} END{if(p&&!printed)print f}' | head -1)
+  fi
+  case " $styles " in *" $s "*) ;; *) echo "Clock styles: $styles"; return 1 ;; esac
+  mkdir -p "$HOME/.config/termos"; echo "$s" > "$HOME/.config/termos/clock"
+  echo "Clock set to $s."
+}
+
 zoom() { tmux -L termos resize-pane -Z; }
 
 # theme          -> pick a colour theme from a list
@@ -138,7 +156,7 @@ theme() {
   done
   [ -f "$HOME/.config/termos/wallpaper" ] && termos-wallpaper on >/dev/null
   _termos_load_theme
-  echo "Theme set to $t. Type restart-termos to recolour the clock and rain too."
+  echo "Theme set to $t. Type restart-termos to recolour the matrix rain too."
 }
 _termos_load_theme
 

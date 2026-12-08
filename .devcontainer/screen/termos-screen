@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The TermOS main screen: one full-screen tmux grid.
-#  top:    aquarium | clock | matrix rain | fire
+#  top:    aquarium | clock (style: `clock`) | matrix rain | fire
 #  bottom: bonsai | pipes | your shell (wide)
 export PATH="$PATH:/usr/games"
 export TZ=Asia/Kolkata
@@ -24,7 +24,7 @@ if ! $T has-session -t termos 2>/dev/null; then
   $T new-session -d -s termos -x "$(tput cols)" -y "$(tput lines)" "sleep 3; $(loop 'TERM=xterm-mono asciiquarium')"
   aq=$($T display -p -t termos '#{pane_id}')
   bon=$($T split-window -v -l 52% -t "$aq" -P -F '#{pane_id}' "sleep 3; $(loop 'cbonsai -l -i -t 0.03 -w 5')")
-  clk=$($T split-window -h -l 75% -t "$aq" -P -F '#{pane_id}' "$(loop "tty-clock -c -C $CC")")
+  clk=$($T split-window -h -l 75% -t "$aq" -P -F '#{pane_id}' "$(loop 'termos-clock')")
   mtx=$($T split-window -h -l 67% -t "$clk" -P -F '#{pane_id}' "$(loop "cmatrix -b -u 6 -C $MC")")
   fire=$($T split-window -h -l 50% -t "$mtx" -P -F '#{pane_id}' "$(loop "TERM=xterm-mono aafire -driver curses")")
   pip=$($T split-window -h -l 75% -t "$bon" -P -F '#{pane_id}' "$(loop 'pipes.sh -p 3 -f 25 -r 3000 -R')")

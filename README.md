@@ -22,6 +22,7 @@ Stop the Codespace when you're done so your free hours last.
 | `music` | cmus player with a cava visualiser (songs in `~/Music`) |
 | `games` | Tetris, Snake, 2048, Space Invaders, Pac-Man, Sudoku and more |
 | `theme` / `theme <name>` | colours: green, blue, amber, purple, red, pink, cyan, white |
+| `clock` / `clock <style>` | clock pane style: digital, analog, dots, big, binary, words, minimal (`clock next` cycles) |
 | `wallpaper on` / `off` | faint TermOS wallpaper behind the terminal |
 | `saver` | screensaver now (starts by itself after 5 min idle on the ISO) |
 | `lock` | lock screen (Alt+L, or 10 min idle on the ISO) |

@@ -26,6 +26,7 @@ fonts-dejavu-core
 tmux
 neofetch
 tty-clock
+python3
 cmatrix
 cbonsai
 libaa-bin
