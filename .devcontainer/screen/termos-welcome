@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # TermOS first-boot tour. Runs once on first login; type  welcome  to see it again.
 if [ "${1:-}" != --inside ] && [ -n "${DISPLAY:-}" ]; then
-  exec xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
+  exec setsid -f env -u TMUX -u TMUX_PANE xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
     --fullscreen --title="Welcome to TermOS" -x termos-welcome --inside
 fi
 G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'

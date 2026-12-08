@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # music: cmus (player) on top, cava (visualiser) underneath, in its own full-screen window.
-mkdir -p "$HOME/Music" "$HOME/.config/cmus"
+mkdir -p "$HOME/Music" "$HOME/.config/cmus" "$HOME/.cache/termos"
 [ -f "$HOME/.config/cmus/rc" ] || printf 'set color_win_cur_sel_bg=green\nset color_win_sel_bg=green\nset color_win_title_bg=default\nset color_statusline_bg=default\nset color_titleline_bg=default\nset color_cmdline_bg=default\n' > "$HOME/.config/cmus/rc"
 if [ "${1:-}" != --inside ]; then
   if [ -n "${DISPLAY:-}" ]; then
-    exec setsid -f xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
-      --fullscreen --title="TermOS music" -x termos-music --inside >/dev/null 2>&1
+    exec setsid -f env -u TMUX -u TMUX_PANE xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
+      --fullscreen --title="TermOS music" -x termos-music --inside >"$HOME/.cache/termos/music.log" 2>&1
   fi
 fi
+unset TMUX TMUX_PANE
 T="tmux -L termos-music -f /usr/local/share/termos/tmux.conf"
 if ! $T has-session -t music 2>/dev/null; then
   $T new-session -d -s music -x "$(tput cols)" -y "$(tput lines)" \

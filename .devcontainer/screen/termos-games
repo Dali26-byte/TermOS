@@ -22,7 +22,7 @@ if [ -n "${1:-}" ]; then pick=$1
 else pick=$(printf '%s' "$menu" | fzf --delimiter='\t' --with-nth=1 --prompt='game > ' --height=14 --reverse | cut -f2); fi
 [ -z "$pick" ] && exit 0
 if [ -n "${DISPLAY:-}" ] && [ -z "${TERMOS_GAME_INSIDE:-}" ]; then
-  setsid -f env TERMOS_GAME_INSIDE=1 xfce4-terminal --disable-server --hide-menubar --hide-toolbar \
+  setsid -f env -u TMUX -u TMUX_PANE TERMOS_GAME_INSIDE=1 xfce4-terminal --disable-server --hide-menubar --hide-toolbar \
     --hide-scrollbar --fullscreen --title="TermOS game" -x "$pick" >/dev/null 2>&1
 else
   exec "$pick"

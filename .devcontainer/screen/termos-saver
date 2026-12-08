@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # TermOS screensaver: a random full-screen animation. Any key or mouse move ends it.
 export PATH="$PATH:/usr/games"
+# --wait: stay in the foreground (xss-lock uses this so it can stop the saver)
 if [ "${1:-}" != --inside ]; then
   [ -z "${DISPLAY:-}" ] && { echo "The screensaver needs the TermOS screen."; exit 1; }
-  exec xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
+  RUN="setsid -f"; [ "${1:-}" = --wait ] && RUN=exec
+  exec $RUN env -u TMUX -u TMUX_PANE xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
     --fullscreen --title="TermOS saver" -x termos-saver --inside
 fi
 TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)

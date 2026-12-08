@@ -13,7 +13,7 @@ xset s off -dpms 2>/dev/null
 # password exists: the ISO). xss-lock stops the saver on any key or mouse move.
 if command -v xss-lock >/dev/null && command -v i3lock >/dev/null && [ -z "${CODESPACES:-}" ]; then
   xset s 300 300
-  xss-lock -n termos-saver -- termos-lock &
+  xss-lock -n "termos-saver --wait" -- termos-lock &
 fi
 matchbox-window-manager -use_titlebar no -use_cursor yes \
   -kbdconfig /usr/local/share/termos/kbdconfig &
