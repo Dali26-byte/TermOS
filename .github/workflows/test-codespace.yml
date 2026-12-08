@@ -52,6 +52,11 @@ jobs:
           sudo -u vscode -H env DISPLAY=:1 xdotool key q
           sleep 3
           shot screenshot
+          X="sudo -u vscode -H env DISPLAY=:1"
+          echo "== saver"; $X setsid -f termos-saver >/tmp/saver.log 2>&1; sleep 5; $X wmctrl -l; shot screenshot-saver; cat /tmp/saver.log
+          $X xdotool key space; sleep 2; $X wmctrl -l
+          echo "== music"; $X setsid -f termos-music >/tmp/music.log 2>&1; sleep 5; $X wmctrl -l; shot screenshot-music; cat /tmp/music.log
+          $X xdotool key q; sleep 2; $X wmctrl -l
           sudo -u vscode -H env DISPLAY=:1 setsid -f xclock -update 1
           sleep 3
           sudo -u vscode -H env DISPLAY=:1 xwininfo -name xclock | grep -E "Width|Height"

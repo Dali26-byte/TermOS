@@ -10,7 +10,7 @@ page() {
   clear; echo; sed 's/\${c1}//' /usr/local/share/termos/termos-logo.txt | sed "s/^/   $G/;s/$/$N/"
   echo; echo "   ${G}$1${N}   ${D}($2 of 5)${N}"; echo
   cat | sed 's/^/   /'
-  echo; read -rsn1 -p "   ${D}any key: next    q: skip the tour${N}" k; [ "$k" = q ] && exit 0
+  echo; read -rsn1 -p "   ${D}any key: next    q: skip the tour${N}" k </dev/tty; [ "$k" = q ] && exit 0
 }
 page "Welcome to TermOS" 1 <<EOT
 TermOS is a whole computer that lives in a terminal.
