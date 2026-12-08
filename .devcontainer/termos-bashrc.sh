@@ -130,9 +130,15 @@ theme() {
   printf 'set -g pane-border-style "fg=%s"\nset -g pane-active-border-style "fg=%s"\nset -g status-style "bg=%s,fg=%s"\nset -g status-left " #[bold,fg=%s]TermOS#[default]  Alt+H help "\nset -g status-right "#[fg=%s]#(termos-status)"\n' \
     "$border" "$acc" "$sel" "$fg" "$acc" "$acc" > "$HOME/.config/termos/tmux-theme.conf"
   tmux -L termos source-file "$HOME/.config/termos/tmux-theme.conf" 2>/dev/null
+  # recolour the aquarium and fire right away
+  local p
+  for p in $(tmux -L termos list-panes -a -F '#{pane_id} #{@tint}' 2>/dev/null | awk '$2==1{print $1}'); do
+    tmux -L termos set -p -t "$p" window-style "fg=$acc"
+    tmux -L termos set -p -t "$p" window-active-style "fg=$acc"
+  done
   [ -f "$HOME/.config/termos/wallpaper" ] && termos-wallpaper on >/dev/null
   _termos_load_theme
-  echo "Theme set to $t. Type restart-termos to recolour the clock, rain, aquarium and fire too."
+  echo "Theme set to $t. Type restart-termos to recolour the clock and rain too."
 }
 _termos_load_theme
 

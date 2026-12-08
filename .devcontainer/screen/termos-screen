@@ -30,8 +30,12 @@ if ! $T has-session -t termos 2>/dev/null; then
   pip=$($T split-window -h -l 75% -t "$bon" -P -F '#{pane_id}' "$(loop 'pipes.sh -p 3 -f 25 -r 3000 -R')")
   sh=$($T split-window -h -l 67% -t "$pip" -P -F '#{pane_id}' "while :; do bash -i; done")
   # Aquarium and fire take the theme colour
-  $T select-pane -t "$aq" -P "fg=$ACC"
-  $T select-pane -t "$fire" -P "fg=$ACC"
+  # (marked @tint so the theme command can recolour them live)
+  for p in "$aq" "$fire"; do
+    $T set -p -t "$p" @tint 1
+    $T set -p -t "$p" window-style "fg=$ACC"
+    $T set -p -t "$p" window-active-style "fg=$ACC"
+  done
   $T select-pane -t "$sh"
 fi
 exec $T attach -t termos

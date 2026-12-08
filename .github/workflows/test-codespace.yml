@@ -54,6 +54,7 @@ jobs:
           shot screenshot
           X="sudo -u vscode -H env DISPLAY=:1"
           TM="sudo -u vscode -H tmux -L termos"; SH=$($TM list-panes -a -F '#{pane_id}' | tail -1)
+          echo "== theme red (typed, no restart)"; $TM send-keys -t "$SH" "theme red" Enter; sleep 4; shot screenshot-theme; $TM list-panes -a -F '#{pane_id} #{@tint} #{window-style}'; $TM send-keys -t "$SH" "theme green" Enter; sleep 2
           echo "== saver (typed in the shell pane)"; $TM send-keys -t "$SH" "saver" Enter; sleep 5; $X wmctrl -l; shot screenshot-saver; $TM capture-pane -p -t "$SH" | grep -v '^\s*$' | tail -5
           $X xdotool key space; sleep 2; $X wmctrl -l
           echo "== music (typed in the shell pane)"; $TM send-keys -t "$SH" "music" Enter; sleep 6; $X wmctrl -l; shot screenshot-music; cat /home/vscode/.cache/termos/music.log || true; sudo -u vscode -H tmux -L termos-music list-panes -a || true; sudo -u vscode -H tmux -L termos-music list-clients || true; ps -ef | grep -E "cmus|cava|termos-music" | grep -v grep || true
