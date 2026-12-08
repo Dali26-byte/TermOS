@@ -1,0 +1,27 @@
+#!/bin/sh
+# Build i3lock-color (the TermOS lock screen: small ring under the logo,
+# terminal font). Debian's i3lock stays installed as the fallback and for
+# its PAM file. Build tools are removed again afterwards.
+set -e
+SRC=/usr/src/i3lock-color.tar.gz
+[ -f "$SRC" ] || exit 0
+DEV="autoconf automake gcc make pkg-config libpam0g-dev libcairo2-dev libfontconfig1-dev libxcb-composite0-dev libev-dev libx11-xcb-dev libxcb-xkb-dev libxcb-xinerama0-dev libxcb-randr0-dev libxcb-image0-dev libxcb-util0-dev libxcb-xrm-dev libxkbcommon-dev libxkbcommon-x11-dev libjpeg-dev libgif-dev"
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $DEV
+cd /tmp && tar xzf "$SRC" && cd i3lock-color-*
+if autoreconf -fi && mkdir -p b && cd b && ../configure --prefix=/usr/local --sysconfdir=/etc && make -j"$(nproc)"; then
+  install -m 755 i3lock /usr/local/bin/i3lock-color
+  # keep the libraries it runs with
+  for l in $(ldd /usr/local/bin/i3lock-color | awk '/=>/{print $3}'); do
+    pk=$(dpkg -S "$(readlink -f "$l")" 2>/dev/null | head -1 | cut -d: -f1) || true
+    [ -z "$pk" ] && pk=$(dpkg -S "$l" 2>/dev/null | head -1 | cut -d: -f1) || true
+    [ -n "$pk" ] && apt-mark manual "$pk" >/dev/null || true
+  done
+else
+  echo "i3lock-color build failed; TermOS falls back to i3lock"
+fi
+cd / && rm -rf /tmp/i3lock-color-* "$SRC"
+DEBIAN_FRONTEND=noninteractive apt-get purge -y $DEV || true
+DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y || true
+apt-get clean
+[ -x /usr/local/bin/i3lock-color ] && /usr/local/bin/i3lock-color --version || true

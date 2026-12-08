@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # TermOS lock screen: i3lock with the TermOS logo in the current theme's colours.
-if ! command -v i3lock >/dev/null || [ -n "${CODESPACES:-}" ]; then
+if ! { command -v i3lock-color || command -v i3lock; } >/dev/null || [ -n "${CODESPACES:-}" ]; then
   echo "Lock works on the TermOS ISO (a Codespace has no password to unlock with)."
   exit 0
 fi
-pgrep -u "$USER" -x i3lock >/dev/null && exit 0
+pgrep -u "$USER" -x "i3lock|i3lock-color" >/dev/null && exit 0
 TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+# background, accent, and the colour for "wrong password"
 case "$TH" in
-  blue) B=060a12 ;; amber) B=0f0a03 ;; purple) B=0b0712 ;; red) B=120607 ;;
-  pink) B=12060d ;; cyan) B=061210 ;; white) B=0a0a0a ;; *) B=060d0a ;;
+  blue) B=060a12 A=5ab4ff ;; amber) B=0f0a03 A=ffb000 ;; purple) B=0b0712 A=c792ea ;;
+  red) B=120607 A=ff5f6d ;; pink) B=12060d A=ff79c6 ;; cyan) B=061210 A=4fd6be ;;
+  white) B=0a0a0a A=ffffff ;; *) B=060d0a A=5affaf ;;
 esac
+R=ff5f6d; [ "$TH" = red ] && R=ffb000
 # The picture made for this screen size, or the closest one
 SZ=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{print $2; exit}')
+[ -z "$SZ" ] && SZ=$(xrandr 2>/dev/null | awk '/\*/{print $1; exit}')
 D=/usr/local/share/termos
 IMG=$D/lock-$TH-$SZ.png
 if [ ! -f "$IMG" ]; then
@@ -23,5 +27,20 @@ if [ ! -f "$IMG" ]; then
   done
   IMG=$best
 fi
-if [ -n "$IMG" ]; then exec i3lock -n -e -f -i "$IMG" -c "$B"
-else exec i3lock -n -e -f -c "$B"; fi
+IMGARG=(); [ -n "$IMG" ] && IMGARG=(-i "$IMG")
+if command -v i3lock-color >/dev/null; then
+  # A small ring under the logo and its text, words in the terminal font
+  F="JetBrains Mono"
+  exec i3lock-color -n -e -f "${IMGARG[@]}" -c "$B" \
+    --centered --indicator --radius 18 --ring-width 3 --ind-pos "w/2:h/2+h/11" \
+    --inside-color 00000000 --insidever-color 00000000 --insidewrong-color 00000000 \
+    --ring-color "${A}55" --ringver-color "${A}ff" --ringwrong-color "${R}ff" \
+    --keyhl-color "${A}ff" --bshl-color "${R}ff" --line-uses-inside --separator-color 00000000 \
+    --verif-text "verifying..." --wrong-text "wrong password" --noinput-text "no input" \
+    --lock-text "" --lockfailed-text "lock failed" \
+    --verif-font "$F" --wrong-font "$F" --layout-font "$F" \
+    --verif-size 14 --wrong-size 14 --modif-size 12 \
+    --verif-color "${A}ff" --wrong-color "${R}ff" --modif-color "${A}ff" \
+    --verif-pos "ix:iy+40" --wrong-pos "ix:iy+40" --modif-pos "ix:iy+60" --pass-media-keys
+fi
+exec i3lock -n -e -f "${IMGARG[@]}" -c "$B"

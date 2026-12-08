@@ -46,6 +46,10 @@ curl -fsSL -o "$INC/usr/local/bin/asciiquarium" https://raw.githubusercontent.co
 curl -fsSL https://cpan.metacpan.org/authors/id/K/KB/KBAUCOM/Term-Animation-2.6.tar.gz | tar xz -C /tmp
 cp -r /tmp/Term-Animation-2.6/lib/Term "$INC/usr/local/lib/site_perl/"
 chmod -R a+rX "$INC/usr/local/lib/site_perl"
+# i3lock-color (lock ring size, place and font) is not in Debian: the
+# source goes in, the 0500 hook builds it inside the image
+install -d "$INC/usr/src"
+curl -fsSL -o "$INC/usr/src/i3lock-color.tar.gz" https://github.com/Raymo111/i3lock-color/archive/refs/tags/2.13.c.5.tar.gz
 chmod 755 "$INC/usr/local/bin/"*
 
 # Boot menu branding
