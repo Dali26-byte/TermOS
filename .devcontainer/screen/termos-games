@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# games: pick a terminal game from a list.
+export PATH="$PATH:/usr/games"
+list=(
+  "bastet|Tetris (the evil one)"
+  "vitetris|Tetris"
+  "nsnake|Snake"
+  "2048|2048 (arrow keys)"
+  "ninvaders|Space Invaders"
+  "moon-buggy|Moon Buggy (jump the craters)"
+  "pacman4console|Pac-Man"
+  "nudoku|Sudoku"
+  "greed|Greed (eat the numbers)"
+)
+menu=""
+for g in "${list[@]}"; do
+  cmd=${g%%|*}; name=${g#*|}
+  command -v "$cmd" >/dev/null && menu+="$name"$'\t'"$cmd"$'\n'
+done
+[ -z "$menu" ] && { echo "No games installed yet: sudo apt install bastet nsnake 2048 ninvaders"; exit 1; }
+if [ -n "${1:-}" ]; then pick=$1
+else pick=$(printf '%s' "$menu" | fzf --delimiter='\t' --with-nth=1 --prompt='game > ' --height=14 --reverse | cut -f2); fi
+[ -z "$pick" ] && exit 0
+if [ -n "${DISPLAY:-}" ] && [ -z "${TERMOS_GAME_INSIDE:-}" ]; then
+  setsid -f env TERMOS_GAME_INSIDE=1 xfce4-terminal --disable-server --hide-menubar --hide-toolbar \
+    --hide-scrollbar --fullscreen --title="TermOS game" -x "$pick" >/dev/null 2>&1
+else
+  exec "$pick"
+fi

@@ -25,17 +25,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build ISO
         run: bash iso/build.sh
-      - name: Publish to the "TermOS 1.0" release
+      - name: Publish to the "TermOS 1.1" release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0
-          name: TermOS 1.0
+          tag_name: v1.1
+          name: TermOS 1.1
           make_latest: true
           overwrite_files: true
           files: |
-            out/termos-1.0-amd64.iso
-            out/termos-1.0-amd64.iso.sha256
+            out/termos-1.1-amd64.iso
+            out/termos-1.1-amd64.iso.sha256
           body: |
-            TermOS 1.0, based on Debian 12. Boots straight into the TermOS screen.
-            Write termos-1.0-amd64.iso to a USB stick (Rufus, balenaEtcher or Ventoy),
+            TermOS 1.1, based on Debian 12. Boots straight into the TermOS screen.
+            Write termos-1.1-amd64.iso to a USB stick (Rufus, balenaEtcher or Ventoy),
             boot from it, and pick Start TermOS to try it, or Install to put it on a disk.

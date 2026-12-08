@@ -9,15 +9,18 @@ fi
 export GTK_THEME=Adwaita:dark
 xsetroot -solid black -cursor_name left_ptr
 xset s off -dpms 2>/dev/null
-# Lock after 10 minutes idle (only where a password exists: the ISO)
+# Idle: screensaver after 5 minutes, lock after 10 (lock only where a
+# password exists: the ISO). xss-lock stops the saver on any key or mouse move.
 if command -v xss-lock >/dev/null && command -v i3lock >/dev/null && [ -z "${CODESPACES:-}" ]; then
-  xset s 600 600
-  xss-lock -- termos-lock &
+  xset s 300 300
+  xss-lock -n termos-saver -- termos-lock &
 fi
 matchbox-window-manager -use_titlebar no -use_cursor yes \
   -kbdconfig /usr/local/share/termos/kbdconfig &
 WM=$!
 sleep 1
+# First login: the welcome tour, on top of the main screen
+[ -f "$HOME/.config/termos/welcomed" ] || (sleep 3; termos-welcome) &
 FLAG="$HOME/.cache/termos-exit"
 mkdir -p "$HOME/.cache"; rm -f "$FLAG"
 while [ ! -f "$FLAG" ]; do

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Every TermOS command and key, in one list (help-termos, Alt+H).
+G=$'\e[1;92m'; N=$'\e[0m'
+cat <<HELP
+  ${G}Apps${N}
+  open              searchable list of apps      open <name>   start one (open firefox)
+  win               list open apps, bring one to the front
+  files             file manager with picture previews
+  music             music player with a visualiser (songs go in ~/Music)
+  games             pick a terminal game
+
+  ${G}Look${N}
+  theme             change colours (theme blue, theme amber ...)
+  wallpaper on|off  faint TermOS wallpaper behind the terminal
+  saver             start the screensaver now
+  dash              welcome screen        welcome   the first-boot tour again
+
+  ${G}System${N}
+  wifi              pick a Wi-Fi network and connect
+  lock              lock the screen
+  update-termos     get the newest TermOS and system updates
+  save-setup        keep your files and settings on the USB (live USB only)
+  install-termos    put TermOS on this computer's disk
+  restart-termos    rebuild the screen       exit-termos   close the desktop
+  sudo apt install <app>   add more apps
+
+  ${G}Keys${N}
+  Alt+Tab / Alt+Shift+Tab   next / previous app     Alt+F4   close the app in front
+  Alt+Z   zoom this pane      Alt+L   lock      Alt+H   this help
+  Click a pane to type in it. Every app opens full screen.
+  Idle 5 min: screensaver.  Idle 10 min: lock (on the ISO).
+HELP

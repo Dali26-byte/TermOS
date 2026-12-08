@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# TermOS screensaver: a random full-screen animation. Any key or mouse move ends it.
+export PATH="$PATH:/usr/games"
+if [ "${1:-}" != --inside ]; then
+  [ -z "${DISPLAY:-}" ] && { echo "The screensaver needs the TermOS screen."; exit 1; }
+  exec xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
+    --fullscreen --title="TermOS saver" -x termos-saver --inside
+fi
+TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+case "$TH" in blue) MC=blue;; amber) MC=yellow;; purple|pink) MC=magenta;; red) MC=red;; cyan) MC=cyan;; white) MC=white;; *) MC=green;; esac
+tput civis
+picks=("cmatrix -s -b -C $MC")
+command -v asciiquarium >/dev/null && picks+=(asciiquarium)
+command -v pipes.sh >/dev/null && picks+=("pipes.sh -p 5 -f 40 -r 4000 -R")
+command -v cbonsai >/dev/null && picks+=("cbonsai -S -t 0.02")
+sel=${picks[RANDOM % ${#picks[@]}]}
+# cmatrix -s, cbonsai -S and pipes.sh quit on the first key by themselves
+[ "$sel" != asciiquarium ] && exec $sel
+asciiquarium </dev/null & pid=$!
+read -rsn1; kill $pid 2>/dev/null

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# update-termos: newest TermOS screen and commands from GitHub, plus system updates.
+set -e
+REPO=https://github.com/Dali26-byte/TermOS
+if [ -n "${CODESPACES:-}" ] && [ -d /workspaces/TermOS/.git ]; then
+  cd /workspaces/TermOS && git pull --ff-only && bash .devcontainer/setup.sh
+else
+  echo ">> Getting the newest TermOS..."
+  T=$(mktemp -d)
+  curl -fsSL "$REPO/archive/refs/heads/main.tar.gz" | tar xz -C "$T"
+  bash "$T"/TermOS-main/.devcontainer/install-files.sh
+  rm -rf "$T"
+  echo ">> System updates..."
+  sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y upgrade
+fi
+echo ">> Done. Type  source ~/.bashrc && restart-termos  to load it."

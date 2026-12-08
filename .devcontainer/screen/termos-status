@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# TermOS status bar (tmux): battery, Wi-Fi, volume, RAM, date and time.
+# Parts with nothing to show (no battery, no Wi-Fi card) are left out.
+out=()
+for b in /sys/class/power_supply/BAT*; do
+  [ -r "$b/capacity" ] || continue
+  c=$(cat "$b/capacity"); s=$(cat "$b/status" 2>/dev/null)
+  [ "$s" = Charging ] && out+=("BAT ${c}%+") || out+=("BAT ${c}%")
+  break
+done
+if command -v nmcli >/dev/null; then
+  w=$(nmcli -t -f active,ssid dev wifi 2>/dev/null | awk -F: '$1=="yes"{print $2; exit}')
+  if [ -n "$w" ]; then out+=("WIFI ${w:0:14}")
+  elif nmcli -t -f type,state dev 2>/dev/null | grep -q '^ethernet:connected'; then out+=("NET wired")
+  elif nmcli -t -f type dev 2>/dev/null | grep -q '^wifi$'; then out+=("WIFI off"); fi
+fi
+if command -v wpctl >/dev/null; then
+  v=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+  if [ -n "$v" ]; then
+    p=$(awk '{printf "%d", $2*100}' <<<"$v"); [[ $v == *MUTED* ]] && out+=("VOL mute") || out+=("VOL ${p}%")
+  fi
+elif command -v amixer >/dev/null; then
+  v=$(amixer get Master 2>/dev/null | grep -o '[0-9]*%' | head -1); [ -n "$v" ] && out+=("VOL $v")
+fi
+out+=("RAM $(free -m | awk '/^Mem:/{printf "%.1f/%.1fG", $3/1024, $2/1024}')")
+out+=("$(date '+%a %d %b  %H:%M')")
+printf ' %s ' "${out[0]}"; for x in "${out[@]:1}"; do printf '| %s ' "$x"; done

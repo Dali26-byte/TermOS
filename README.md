@@ -16,14 +16,27 @@ Stop the Codespace when you're done so your free hours last.
 
 | Command | What it does |
 |---|---|
-| `open` | searchable list of apps |
-| `open <name>` | start an app |
-| `win` | bring back any window |
-| `dash` | welcome screen |
-| `help-termos` | all commands and keys |
-| `exit-termos` | close the desktop |
+| `open` / `open <name>` | searchable list of apps / start one |
+| `win` | list open apps, bring one to the front |
+| `files` | ranger file manager with picture previews |
+| `music` | cmus player with a cava visualiser (songs in `~/Music`) |
+| `games` | Tetris, Snake, 2048, Space Invaders, Pac-Man, Sudoku and more |
+| `theme` / `theme <name>` | colours: green, blue, amber, purple, red, pink, cyan, white |
+| `wallpaper on` / `off` | faint TermOS wallpaper behind the terminal |
+| `saver` | screensaver now (starts by itself after 5 min idle on the ISO) |
+| `lock` | lock screen (Alt+L, or 10 min idle on the ISO) |
+| `wifi` | pick a Wi-Fi network and connect |
+| `save-setup` | live USB: keep files and settings after reboot |
+| `install-termos` | put TermOS on the disk |
+| `update-termos` | newest TermOS + system updates |
+| `welcome` | first-boot tour again |
+| `help-termos` | every command and key (Alt+H) |
 
-Keys: Alt+Tab switch, Alt+F9 minimize, Alt+F10 maximize, Alt+F4 close, Ctrl+Shift+N new terminal.
+Keys: Alt+Tab / Alt+Shift+Tab switch apps, Alt+F4 close, Alt+Z zoom a pane, Alt+L lock, Alt+H help.
+
+## The ISO
+
+Download `termos-1.1-amd64.iso` from Releases, write it to a USB stick (balenaEtcher, Rufus or Ventoy) and boot it. Login: `termos`, password `live`. Pick **Install TermOS** in the boot menu to install.
 
 ## The real install
 

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# wallpaper on|off: a faint TermOS wallpaper (in your theme colour) behind the terminal.
+rc="$HOME/.config/xfce4/terminal/terminalrc"
+mkdir -p "$(dirname "$rc")"; [ -f "$rc" ] || printf '[Configuration]\n' > "$rc"
+set_key() { if grep -q "^$1=" "$rc"; then sed -i "s|^$1=.*|$1=$2|" "$rc"; else echo "$1=$2" >> "$rc"; fi; }
+TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+mode=${1:-}
+if [ -z "$mode" ]; then grep -q '^BackgroundMode=TERMINAL_BACKGROUND_IMAGE' "$rc" && mode=off || mode=on; fi
+case "$mode" in
+  on)
+    img=/usr/local/share/termos/wallpaper-$TH.png
+    [ -f "$img" ] || { echo "No wallpaper for theme $TH."; exit 1; }
+    set_key BackgroundMode TERMINAL_BACKGROUND_IMAGE
+    set_key BackgroundImageFile "$img"
+    set_key BackgroundImageStyle TERMINAL_BACKGROUND_STYLE_SCALED
+    set_key BackgroundImageShading 0.85
+    mkdir -p "$HOME/.config/termos"; echo on > "$HOME/.config/termos/wallpaper"
+    echo "Wallpaper on. Type restart-termos to see it everywhere." ;;
+  off)
+    set_key BackgroundMode TERMINAL_BACKGROUND_SOLID
+    rm -f "$HOME/.config/termos/wallpaper"
+    echo "Wallpaper off. Type restart-termos to clear it everywhere." ;;
+  *) echo "Use: wallpaper on   or   wallpaper off" ;;
+esac

@@ -4,10 +4,10 @@ set -e
 
 # Name the system TermOS
 cat > /usr/lib/os-release <<'REL'
-PRETTY_NAME="TermOS 1.0"
+PRETTY_NAME="TermOS 1.1"
 NAME="TermOS"
-VERSION_ID="1.0"
-VERSION="1.0 (based on Debian 12 bookworm)"
+VERSION_ID="1.1"
+VERSION="1.1 (based on Debian 12 bookworm)"
 VERSION_CODENAME=bookworm
 ID=termos
 ID_LIKE=debian
@@ -22,12 +22,18 @@ cat > /etc/issue <<'ISSUE'
   | |  __/ |  | | | | | | |_| |___) |
   |_|\\___|_|  |_| |_| |_|\\___/|____/[0m
 
-  TermOS 1.0  \l
+  TermOS 1.1  \l
   Live USB: log in as termos, password live
 
 ISSUE
-echo "TermOS 1.0" > /etc/issue.net
+echo "TermOS 1.1" > /etc/issue.net
 echo termos > /etc/hostname
+
+# Boot splash
+if command -v plymouth-set-default-theme >/dev/null; then
+  plymouth-set-default-theme termos
+  update-initramfs -u -k all || true
+fi
 
 # Every new user gets the TermOS commands, terminal look and session
 cat /usr/local/share/termos/bashrc-block >> /etc/skel/.bashrc

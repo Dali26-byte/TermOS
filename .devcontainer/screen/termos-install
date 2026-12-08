@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# install-termos: how to put TermOS on this computer's disk.
+G=$'\e[1;92m'; N=$'\e[0m'
+if [ -d /run/live/medium ]; then
+  cat <<TXT
+  To install TermOS on this computer:
+
+  1. Back up anything you need from the disk you will install to.
+  2. Reboot with the TermOS USB plugged in.
+  3. In the boot menu pick ${G}Install TermOS${N} (at the bottom of the list).
+  4. Follow the steps: language, keyboard, your name and password,
+     then the disk. "Guided - use entire disk" is the simplest.
+  5. When it finishes, remove the USB and reboot. TermOS starts by itself.
+
+  Want to keep your old system too? Pick "Guided - use the largest
+  continuous free space" after shrinking a partition first.
+TXT
+  read -rp "  Reboot now? [y/N] " a; [ "$a" = y ] && systemctl reboot
+elif [ -n "${CODESPACES:-}" ]; then
+  echo "  This is a Codespace. Download the TermOS ISO from GitHub releases, write it to a USB with balenaEtcher or Rufus, and boot from it."
+else
+  echo "  TermOS is already installed on this computer."
+fi

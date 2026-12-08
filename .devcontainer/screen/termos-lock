@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
-# TermOS lock screen: i3lock in the current theme's colours.
+# TermOS lock screen: i3lock with the TermOS logo in the current theme's colours.
 if ! command -v i3lock >/dev/null || [ -n "${CODESPACES:-}" ]; then
   echo "Lock works on the TermOS ISO (a Codespace has no password to unlock with)."
   exit 0
 fi
-pgrep -x i3lock >/dev/null && exit 0
+pgrep -u "$USER" -x i3lock >/dev/null && exit 0
 TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
 case "$TH" in
-  blue) A=5ab4ff; B=060a12 ;; amber) A=ffb000; B=0f0a03 ;; purple) A=c792ea; B=0b0712 ;;
-  red) A=ff5f6d; B=120607 ;; pink) A=ff79c6; B=12060d ;; cyan) A=4fd6be; B=061210 ;;
-  white) A=ffffff; B=0a0a0a ;; *) A=5affaf; B=060d0a ;;
+  blue) B=060a12 ;; amber) B=0f0a03 ;; purple) B=0b0712 ;; red) B=120607 ;;
+  pink) B=12060d ;; cyan) B=061210 ;; white) B=0a0a0a ;; *) B=060d0a ;;
 esac
-IMG=/usr/local/share/termos/lock-$TH.png
-if [ -f "$IMG" ]; then exec i3lock -n -e -f -t -i "$IMG" -c "$B"
+# The picture made for this screen size, or the closest one
+SZ=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{print $2; exit}')
+D=/usr/local/share/termos
+IMG=$D/lock-$TH-$SZ.png
+if [ ! -f "$IMG" ]; then
+  W=${SZ%x*}; best=""; bd=999999
+  for f in "$D"/lock-"$TH"-*.png; do
+    [ -f "$f" ] || continue
+    s=${f##*-}; s=${s%.png}; d=$(( ${W:-1366} - ${s%x*} )); d=${d#-}
+    [ $d -lt $bd ] && { bd=$d; best=$f; }
+  done
+  IMG=$best
+fi
+if [ -n "$IMG" ]; then exec i3lock -n -e -f -i "$IMG" -c "$B"
 else exec i3lock -n -e -f -c "$B"; fi

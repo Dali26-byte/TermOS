@@ -24,21 +24,21 @@ lb config \
   --debian-installer-gui false \
   --memtest none \
   --iso-application "TermOS" \
-  --iso-volume "TermOS 1.0" \
+  --iso-volume "TermOS 1.1" \
   --iso-publisher "TermOS - https://github.com/Dali26-byte/TermOS" \
-  --image-name termos-1.0 \
-  --bootappend-live "boot=live components quiet splash username=termos user-fullname=TermOS hostname=termos locales=en_IN.UTF-8 keyboard-layouts=us timezone=Asia/Kolkata noautologin"
+  --image-name termos-1.1 \
+  --bootappend-live "boot=live components quiet splash username=termos user-fullname=TermOS hostname=termos locales=en_IN.UTF-8 keyboard-layouts=us timezone=Asia/Kolkata noautologin persistence loglevel=3 vt.global_cursor_default=0"
 
 # Our package list, hooks and files
 cp -r "$ROOT/iso/config/." config/
 INC=config/includes.chroot
-install -d "$INC/usr/local/bin" "$INC/usr/local/share/termos" \
-  "$INC/etc/skel/.config/xfce4/terminal" "$INC/usr/local/lib/site_perl"
-S="$ROOT/.devcontainer/screen"
-cp "$S/termos-screen" "$S/termos-session" "$S/termos-lock" "$INC/usr/local/bin/"
-cp "$S/tmux.conf" "$S/neofetch.conf" "$S/termos-logo.txt" "$S/kbdconfig" "$INC/usr/local/share/termos/"
-cp "$ROOT/.devcontainer/termos-bashrc.sh" "$INC/usr/local/share/termos/bashrc-block"
+install -d "$INC/etc/skel/.config/xfce4/terminal" "$INC/usr/local/lib/site_perl"
+# TermOS screen, commands and pictures (same installer the Codespace uses)
+bash "$ROOT/.devcontainer/install-files.sh" --root "$INC"
 cp "$ROOT/.devcontainer/termos-terminalrc" "$INC/etc/skel/.config/xfce4/terminal/terminalrc"
+# Boot splash (Plymouth theme)
+install -d "$INC/usr/share/plymouth/themes/termos"
+cp "$ROOT"/iso/branding/plymouth/* "$INC/usr/share/plymouth/themes/termos/"
 
 # pipes.sh and asciiquarium (+ its Term::Animation module) are not in Debian
 curl -fsSL -o "$INC/usr/local/bin/pipes.sh" https://raw.githubusercontent.com/pipeseroni/pipes.sh/v1.3.0/pipes.sh
@@ -58,10 +58,13 @@ sed -i 's/title-text: .*/title-text: "TermOS"/; s/selected_item_color= .*/select
   config/bootloaders/grub-pc/live-theme/theme.txt
 { grep -rl "Live system" config/bootloaders || true; } | xargs -r sed -i "s/Live system/Start TermOS/g"
 { grep -rl "Debian GNU/Linux" config/bootloaders || true; } | xargs -r sed -i "s%Debian GNU/Linux%TermOS%g"
+# Installer entry: "Start installer" -> "Install TermOS"
+{ grep -rl "Start ^installer\|Start installer" config/bootloaders || true; } | \
+  xargs -r sed -i "s/Start ^installer/^Install TermOS/; s/'Start installer'/'Install TermOS'/"
 
 lb build
 
 mkdir -p "$ROOT/out"
-mv ./*.iso "$ROOT/out/termos-1.0-amd64.iso"
-cd "$ROOT/out" && sha256sum termos-1.0-amd64.iso > termos-1.0-amd64.iso.sha256
+mv ./*.iso "$ROOT/out/termos-1.1-amd64.iso"
+cd "$ROOT/out" && sha256sum termos-1.1-amd64.iso > termos-1.1-amd64.iso.sha256
 ls -lh "$ROOT/out"

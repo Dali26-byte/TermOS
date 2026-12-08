@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# wifi: pick a network from a list and connect.
+if ! command -v nmcli >/dev/null || ! nmcli -t -f type dev 2>/dev/null | grep -q '^wifi$'; then
+  echo "No Wi-Fi card found here (a Codespace has none). On the TermOS ISO, wifi lists nearby networks."
+  exit 0
+fi
+case "${1:-}" in
+  off) nmcli radio wifi off; echo "Wi-Fi off."; exit ;;
+  on)  nmcli radio wifi on;  echo "Wi-Fi on."; exit ;;
+esac
+nmcli radio wifi on >/dev/null 2>&1
+echo "Looking for networks..."
+nmcli dev wifi rescan >/dev/null 2>&1; sleep 2
+pick=$(nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null \
+  | awk -F: '$2!="" && !seen[$2]++ {printf "%s %-28s %3s%%  %s\t%s\n", ($1=="*"?"*":" "), $2, $3, ($4==""?"open":"locked"), $2}' \
+  | fzf --delimiter='\t' --with-nth=1 --prompt='wifi > ' --header='Enter: connect   Esc: cancel   (* = connected)' --height=20 --reverse \
+  | cut -f2)
+[ -z "$pick" ] && exit 0
+if nmcli -t -f NAME con show | grep -qxF "$pick"; then
+  nmcli con up id "$pick" && exit 0
+fi
+sec=$(nmcli -t -f SSID,SECURITY dev wifi list | awk -F: -v s="$pick" '$1==s{print $2; exit}')
+if [ -n "$sec" ] && [ "$sec" != "--" ]; then
+  read -rsp "Password for $pick: " pw; echo
+  nmcli dev wifi connect "$pick" password "$pw"
+else
+  nmcli dev wifi connect "$pick"
+fi

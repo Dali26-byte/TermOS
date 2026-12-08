@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# TermOS first-boot tour. Runs once on first login; type  welcome  to see it again.
+if [ "${1:-}" != --inside ] && [ -n "${DISPLAY:-}" ]; then
+  exec xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
+    --fullscreen --title="Welcome to TermOS" -x termos-welcome --inside
+fi
+G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
+mkdir -p "$HOME/.config/termos"; touch "$HOME/.config/termos/welcomed"
+page() {
+  clear; echo; sed 's/\${c1}//' /usr/local/share/termos/termos-logo.txt | sed "s/^/   $G/;s/$/$N/"
+  echo; echo "   ${G}$1${N}   ${D}($2 of 5)${N}"; echo
+  cat | sed 's/^/   /'
+  echo; read -rsn1 -p "   ${D}any key: next    q: skip the tour${N}" k; [ "$k" = q ] && exit 0
+}
+page "Welcome to TermOS" 1 <<EOT
+TermOS is a whole computer that lives in a terminal.
+The main screen is a grid: animations up top, and your shell
+in the bottom-right corner. Click any pane to type in it.
+
+The bar along the bottom shows battery, Wi-Fi, volume, RAM and the time.
+EOT
+page "Opening apps" 2 <<EOT
+${G}open${N}            a searchable list of every app (type to filter, Enter to start)
+${G}open firefox${N}    start one straight away
+${G}files${N}           file manager      ${G}music${N}   music player      ${G}games${N}   games
+
+Every app opens full screen.
+${G}Alt+Tab${N} switches between apps, ${G}Alt+F4${N} closes the one in front, ${G}win${N} lists them.
+EOT
+page "Make it yours" 3 <<EOT
+${G}theme${N}           pick a colour: green, blue, amber, purple, red, pink, cyan, white
+${G}wallpaper on${N}    a faint TermOS wallpaper behind the terminal
+${G}Alt+Z${N}           zoom the pane you are in to full screen (again to go back)
+EOT
+page "Getting online and staying safe" 4 <<EOT
+${G}wifi${N}            pick a network and type its password
+${G}lock${N} or ${G}Alt+L${N}   lock the screen
+After 5 minutes idle the screensaver starts; after 10 the screen locks.
+EOT
+page "Keeping TermOS" 5 <<EOT
+${G}save-setup${N}      on a live USB: keep your files and settings after a reboot
+${G}install-termos${N}  put TermOS on this computer's disk
+${G}update-termos${N}   get the newest TermOS
+${G}help-termos${N}     every command, any time (or press ${G}Alt+H${N})
+EOT
+clear

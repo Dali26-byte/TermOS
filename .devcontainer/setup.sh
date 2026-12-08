@@ -9,7 +9,8 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   tigervnc-standalone-server novnc websockify \
   x11-xserver-utils matchbox-window-manager xfce4-terminal \
   dbus-x11 fzf wmctrl libgtk-3-bin fonts-dejavu-core fonts-jetbrains-mono procps \
-  firefox-esr mousepad thunar ristretto mpv htop \
+  firefox-esr mousepad thunar ristretto mpv htop x11-utils \
+  cmus cava ranger w3m-img bastet vitetris nsnake 2048 ninvaders moon-buggy pacman4console nudoku greed \
   tmux neofetch libcurses-perl tty-clock cmatrix cbonsai libaa-bin curl ca-certificates
 
 # pipes.sh (not packaged in Debian 12)
@@ -17,12 +18,6 @@ sudo curl -fsSL -o /usr/local/bin/pipes.sh \
   https://raw.githubusercontent.com/pipeseroni/pipes.sh/v1.3.0/pipes.sh \
   && sudo chmod 755 /usr/local/bin/pipes.sh \
   || echo ">> pipes.sh download failed; that pane will stay empty"
-
-# Terminal commands: open, win, dash, help-termos, exit-termos
-touch "$HOME/.bashrc"
-# Replace any older TermOS block so updates take effect
-sed -i '/^# >>> TermOS >>>$/,/^# <<< TermOS <<<$/d' "$HOME/.bashrc"
-cat "$DIR/termos-bashrc.sh" >> "$HOME/.bashrc"
 
 # asciiquarium (not packaged in Debian 12): the script plus its free
 # Term::Animation Perl module, both copied into /usr/local
@@ -39,19 +34,10 @@ else
 fi
 rm -rf "$TMP"
 
-# The TermOS screen: tmux grid, neofetch logo, keys
-sudo install -d /usr/local/share/termos
-sudo install -m 755 "$DIR/screen/termos-screen" "$DIR/screen/termos-session" "$DIR/screen/termos-lock" /usr/local/bin/
-sudo rm -f /usr/local/bin/termos-cow
-for f in tmux.conf neofetch.conf termos-logo.txt kbdconfig; do
-  sudo install -m 644 "$DIR/screen/$f" "/usr/local/share/termos/$f"
-done
+# The TermOS screen, commands, pictures and your ~/.bashrc block
+bash "$DIR/install-files.sh"
 sudo rm -f /usr/local/share/termos/wallpaper.png /usr/local/share/termos/tint2rc \
   /usr/local/share/termos/termos-terminal.png /usr/local/share/applications/termos-terminal.desktop
-
-# Terminal look: JetBrains Mono, green-on-black, block cursor
-mkdir -p "$HOME/.config/xfce4/terminal"
-cp "$DIR/termos-terminalrc" "$HOME/.config/xfce4/terminal/terminalrc"
 
 # termos-start: (re)open the desktop from the Codespace terminal
 sudo install -m 755 "$DIR/termos-start.sh" /usr/local/bin/termos-start

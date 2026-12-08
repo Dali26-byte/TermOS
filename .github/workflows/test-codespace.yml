@@ -25,6 +25,16 @@ jobs:
           echo '== cbonsai print test'; sudo -u vscode -H env TERM=xterm-256color script -qc 'stty cols 50 rows 25; timeout 5 /usr/games/cbonsai -p' /dev/null | tail -12 || true
           echo '== panes.log'; cat /home/vscode/.cache/termos/panes.log || true
           curl -fsS -o /dev/null http://localhost:6080/vnc.html && echo "noVNC page OK"
+      - name: New commands
+        run: |
+          U="sudo -u vscode -H env TERM=xterm-256color"
+          for c in termos-help termos-status termos-files termos-music termos-games termos-saver termos-welcome termos-wallpaper termos-persist termos-install termos-update termos-wifi termos-lock; do command -v $c >/dev/null && echo "ok $c" || { echo "MISSING $c"; exit 1; }; done
+          $U termos-help | head -5
+          echo "status: $($U termos-status)"
+          $U termos-wifi
+          $U bash -ic 'theme blue; cat ~/.config/termos/tmux-theme.conf; wallpaper on; grep ^Background ~/.config/xfce4/terminal/terminalrc; wallpaper off; theme green' 2>&1 | grep -v '^$' | tail -12
+          export PATH="$PATH:/usr/games"; for g in bastet vitetris nsnake 2048 ninvaders moon-buggy pacman4console nudoku greed cmus cava ranger; do command -v $g >/dev/null && echo "ok $g" || echo "missing $g"; done
+          ls /usr/local/share/termos/ | head -40
       - name: Resource usage
         run: |
           echo "== TermOS processes (RSS MB) =="
@@ -35,6 +45,9 @@ jobs:
           apt-get install -y --no-install-recommends x11-apps imagemagick xdotool x11-utils
           mkdir -p docs
           shot() { sudo -u vscode -H env DISPLAY=:1 xwd -root -silent | convert xwd:- "docs/$1.png"; }
+          shot screenshot-welcome
+          sudo -u vscode -H env DISPLAY=:1 xdotool key q
+          sleep 3
           shot screenshot
           sudo -u vscode -H env DISPLAY=:1 setsid -f xclock -update 1
           sleep 3

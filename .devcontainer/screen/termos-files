@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# files: ranger file manager with picture previews.
+exec ranger --cmd='set preview_images true' --cmd='set preview_images_method w3m' \
+  --cmd='set draw_borders both' "$@"

@@ -47,29 +47,18 @@ dash() {
   echo
 }
 
-help-termos() {
-  cat <<'HELP'
-  open              searchable list of apps
-  open <name>       start an app, e.g. open firefox
-  win               list open apps, pick one to bring to the front
-  dash              welcome screen
-  theme             change colours (theme blue, theme amber...)
-  restart-termos    rebuild the TermOS screen (after an update)
-  exit-termos       close the desktop (termos-start brings it back)
-  wifi              connect to Wi-Fi (on the TermOS ISO)
-  sudo apt install <app>   add more apps
+help-termos() { termos-help; }
 
-  lock              lock the screen (Alt+L, or after 10 min idle)
-  zoom              make this shell fill the screen (again to go back)
-
-  Every app opens full screen.
-  Alt+Tab           next app          Alt+Shift+Tab   previous app
-  Alt+F4            close the app in front
-  Alt+L             lock the screen
-  Alt+Z             zoom this shell (same as zoom)
-  Click a pane      type in it
-HELP
-}
+# More TermOS commands (each is a small program in /usr/local/bin)
+files()          { termos-files "$@"; }
+music()          { termos-music "$@"; }
+games()          { termos-games "$@"; }
+saver()          { termos-saver "$@"; }
+welcome()        { termos-welcome "$@"; }
+wallpaper()      { termos-wallpaper "$@"; }
+save-setup()     { termos-persist "$@"; }
+install-termos() { termos-install "$@"; }
+update-termos()  { termos-update "$@"; }
 
 # restart-termos -> rebuild the TermOS screen (the session brings it back)
 restart-termos() {
@@ -77,8 +66,8 @@ restart-termos() {
   pkill -u "$USER" -x xfce4-terminal
 }
 
-# wifi -> connect to a network (TermOS ISO)
-wifi() { nmtui; }
+# wifi -> pick a network and connect (wifi on / wifi off)
+wifi() { termos-wifi "$@"; }
 
 exit-termos() {
   touch "$HOME/.cache/termos-exit"
@@ -136,9 +125,10 @@ theme() {
     esac
     if grep -q "^$k=" "$rc"; then sed -i "s|^$k=.*|$k=$val|" "$rc"; else echo "$k=$val" >> "$rc"; fi
   done
-  printf 'set -g pane-border-style "fg=%s"\nset -g pane-active-border-style "fg=%s"\n' "$border" "$acc" \
-    > "$HOME/.config/termos/tmux-theme.conf"
+  printf 'set -g pane-border-style "fg=%s"\nset -g pane-active-border-style "fg=%s"\nset -g status-style "bg=%s,fg=%s"\nset -g status-left " #[bold,fg=%s]TermOS#[default]  Alt+H help "\nset -g status-right "#[fg=%s]#(termos-status)"\n' \
+    "$border" "$acc" "$sel" "$fg" "$acc" "$acc" > "$HOME/.config/termos/tmux-theme.conf"
   tmux -L termos source-file "$HOME/.config/termos/tmux-theme.conf" 2>/dev/null
+  [ -f "$HOME/.config/termos/wallpaper" ] && termos-wallpaper on >/dev/null
   _termos_load_theme
   echo "Theme set to $t. Type restart-termos to recolour the clock and rain too."
 }

@@ -35,6 +35,26 @@ wmctrl
 htop
 i3lock
 xss-lock
+x11-utils
+
+# --- boot splash ---
+plymouth
+plymouth-label
+
+# --- files, music, games ---
+ranger
+w3m-img
+cmus
+cava
+bastet
+vitetris
+nsnake
+2048
+ninvaders
+moon-buggy
+pacman4console
+nudoku
+greed
 
 # --- default apps ---
 firefox-esr
@@ -61,6 +81,8 @@ ca-certificates
 curl
 
 # --- everyday terminal ---
+parted
+e2fsprogs
 nano
 less
 bash-completion
