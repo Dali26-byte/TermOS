@@ -4,7 +4,8 @@
 #  bottom: bonsai | pipes | your shell (wide)
 export PATH="$PATH:/usr/games"
 export TZ=Asia/Kolkata
-T="tmux -L termos -f /usr/local/share/termos/tmux.conf"
+case "$(locale charmap 2>/dev/null)" in UTF-8) ;; *) export LANG=C.UTF-8; unset LC_ALL ;; esac
+T="tmux -u -L termos -f /usr/local/share/termos/tmux.conf"
 TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
 case "$TH" in
   blue)   MC=blue;    CC=4; ACC="#5ab4ff" ;;

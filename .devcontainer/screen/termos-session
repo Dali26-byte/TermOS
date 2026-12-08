@@ -7,6 +7,8 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null; 
   eval "$(dbus-launch --sh-syntax)"
 fi
 export GTK_THEME=Adwaita:dark
+# UTF-8, or tmux draws the pane lines, pipes and clocks as diamonds
+case "$(locale charmap 2>/dev/null)" in UTF-8) ;; *) export LANG=C.UTF-8; unset LC_ALL ;; esac
 xsetroot -solid black -cursor_name left_ptr
 xset s off -dpms 2>/dev/null
 # Idle: screensaver after 5 minutes, lock after 10 (lock only where a

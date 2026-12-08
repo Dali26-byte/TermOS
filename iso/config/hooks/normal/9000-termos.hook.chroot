@@ -29,6 +29,11 @@ ISSUE
 echo "TermOS 1.1" > /etc/issue.net
 echo termos > /etc/hostname
 
+# UTF-8 everywhere (box lines, pipes and clock faces need it)
+sed -i 's/^# *\(en_IN UTF-8\)/\1/; s/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+locale-gen
+update-locale LANG=en_IN.UTF-8
+
 # Boot splash
 if command -v plymouth-set-default-theme >/dev/null; then
   plymouth-set-default-theme termos
