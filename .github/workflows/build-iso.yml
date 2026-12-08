@@ -44,6 +44,9 @@ jobs:
             New in 1.3
             - Real windows: apps open maximised with a slim title bar and can be minimised
               (Alt+F9) or restored down (Alt+F10), moved with Alt+drag, resized with Alt+right-drag.
+            - Pane button: every app's title bar has a grid button (or right-click the title bar).
+              Click it, pick Clock, Aquarium, Fire, Terminal... and the app fills that pane.
+              'Back to a normal window' takes it out again.
             - Apps in panes: drag a restored-down app onto any pane - clock, aquarium, fire,
               pipes, bonsai or the terminal - and it fits that pane exactly, replacing the animation.
             - Right-click any pane: Put an open app here, Open a new app here, Give back the

@@ -36,7 +36,7 @@ Stop the Codespace when you're done so your free hours last.
 
 Keys: Alt+Tab / Alt+Shift+Tab switch apps, Alt+F4 close, Alt+F9 minimise, Alt+F10 maximise / restore down, Alt+Z zoom a pane, Alt+L lock, Alt+H help.
 
-Apps in panes (1.3): restore an app down and drag it onto any pane (clock, aquarium, fire, the terminal...) and it fits that pane exactly, replacing the animation. Or right-click a pane and pick *Put an open app here* / *Open a new app here*. *Give back the animation* takes the app out and restores the pane. Alt+D docks an app into the current pane.
+Apps in panes (1.3): the easy way is the grid button on every app's title bar (or right-click the title bar). Click it, pick a pane by name (Clock, Aquarium, Fire, Terminal...) and the app fills that pane, replacing the animation; *Back to a normal window* in the same menu takes it out. You can also restore an app down and drag it onto any pane (clock, aquarium, fire, the terminal...) and it fits that pane exactly, replacing the animation. Or right-click a pane and pick *Put an open app here* / *Open a new app here*. *Give back the animation* takes the app out and restores the pane. Alt+D docks an app into the current pane.
 
 ## The ISO
 

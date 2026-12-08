@@ -524,6 +524,58 @@ class Watch:
             time.sleep(0.15)
 
 
+LABELS = [("termos-clock", "Clock"), ("tty-clock", "Clock"), ("asciiquarium", "Aquarium"),
+          ("aafire", "Fire"), ("cmatrix", "Matrix"), ("pipes", "Pipes"), ("cbonsai", "Bonsai"),
+          ("termos-dex", "Dex"), ("bash -i", "Terminal")]
+
+
+def pane_label(p):
+    cmd = popt(p["id"], "@dock_orig") or start_command(p["id"])
+    for key, lab in LABELS:
+        if key in cmd:
+            return lab
+    return "Pane " + p["id"].lstrip("%")
+
+
+def active_window():
+    pr = ROOT.get_full_property(A("_NET_ACTIVE_WINDOW"), Xatom.WINDOW)
+    return hexid(W(pr.value[0])) if pr and pr.value and pr.value[0] else ""
+
+
+def to_pane(target):
+    """Put the app in front into a pane, chosen by its label (Clock, Fire...) or id."""
+    wid = active_window()
+    if not wid:
+        return False
+    for p in panes():
+        if target in (p["id"], pane_label(p)):
+            return dock(p["id"], wid)
+    return False
+
+
+def obmenu():
+    """Openbox pipe menu behind the pane button on every title bar."""
+    from xml.sax.saxutils import quoteattr, escape
+    wid = active_window()
+    out = ['<openbox_pipe_menu>', '<separator label="Put this app in..."/>']
+    seen = set()
+    for p in panes():
+        lab = pane_label(p)
+        key = lab if lab not in seen else p["id"]
+        seen.add(lab)
+        extra = "  (has %s)" % p["name"] if p["win"] and p["win"] != wid else ""
+        if p["win"] == wid:
+            extra = "  (here now)"
+        out.append('<item label=%s><action name="Execute"><command>termos-dock to %s</command></action></item>'
+                   % (quoteattr(lab + extra), escape(shlex.quote(key))))
+    for p in panes():
+        if p["win"] and p["win"] == wid:
+            out.append('<separator/><item label="Back to a normal window"><action name="Execute">'
+                       '<command>termos-dock undock %s</command></action></item>' % p["id"])
+    out.append('</openbox_pipe_menu>')
+    print("\n".join(out))
+
+
 def main():
     a = sys.argv[1:]
     cmd = a[0] if a else "help"
@@ -537,6 +589,10 @@ def main():
         pick(a[1])
     elif cmd == "launch" and len(a) == 2:
         launch(a[1])
+    elif cmd == "to" and len(a) == 2:
+        sys.exit(0 if to_pane(a[1]) else 1)
+    elif cmd == "obmenu":
+        obmenu()
     elif cmd == "free":
         free()
     elif cmd == "list":

@@ -14,7 +14,7 @@
   <placement><policy>Smart</policy><center>yes</center></placement>
   <theme>
     <name>TermOS</name>
-    <titleLayout>LIMC</titleLayout>
+    <titleLayout>LSIMC</titleLayout>
     <keepBorder>yes</keepBorder>
     <animateIconify>no</animateIconify>
     <font place="ActiveWindow"><name>JetBrains Mono</name><size>9</size><weight>Bold</weight><slant>Normal</slant></font>
@@ -60,6 +60,14 @@
       <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
     </context>
     <context name="Icon"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context>
+    <!-- the pane button (grid icon, left of minimise): pick a pane and the app fills it -->
+    <context name="Shade">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Click"><action name="ShowMenu"><menu>termos-panes</menu></action></mousebind>
+    </context>
+    <context name="Titlebar">
+      <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/><action name="ShowMenu"><menu>termos-panes</menu></action></mousebind>
+    </context>
     <context name="Iconify"><mousebind button="Left" action="Click"><action name="Iconify"/></mousebind></context>
     <context name="Maximize"><mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind></context>
     <context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context>
@@ -78,4 +86,5 @@
       <focus>yes</focus>
     </application>
   </applications>
+  <menu><file>/usr/local/share/termos/openbox-menu.xml</file><hideDelay>200</hideDelay></menu>
 </openbox_config>

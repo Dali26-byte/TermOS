@@ -31,7 +31,10 @@ cat <<HELP
   Alt+Z   zoom this pane      Alt+L   lock      Alt+H   this help
   Alt+F9  minimise app        Alt+F10  maximise / restore down
   Alt+drag  move an app       Alt+right-drag  resize an app
-  Drag an app onto a pane and it fills that pane, replacing its animation.
+  EASY WAY: click the grid button on an app's title bar (or right-click
+    the title bar) and pick a pane - Clock, Fire, Terminal... - the app fills it.
+    Pick 'Back to a normal window' from the same button to take it out.
+  Or drag an app onto a pane and it fills that pane, replacing its animation.
   Right-click a pane: put an open app here, open a new app here,
     give back the animation, take the app out, zoom, lock.
   Alt+D   put an open app into this pane.   termos-dock list   see docked apps

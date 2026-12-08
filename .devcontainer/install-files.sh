@@ -11,9 +11,9 @@ if [ "${1:-}" = --root ]; then ROOT=$2; SUDO=""; fi
 BIN="$ROOT/usr/local/bin"; SHARE="$ROOT/usr/local/share/termos"
 $SUDO install -d "$BIN" "$SHARE"
 for f in "$S"/termos-*; do [[ $f == *.txt ]] || $SUDO install -m 755 "$f" "$BIN/"; done
-$SUDO install -m 644 "$S/tmux.conf" "$S/openbox-rc.xml" "$S/neofetch.conf" "$S/termos-logo.txt" "$S"/art/*.png "$SHARE/"
+$SUDO install -m 644 "$S/tmux.conf" "$S/openbox-rc.xml" "$S/openbox-menu.xml" "$S/neofetch.conf" "$S/termos-logo.txt" "$S"/art/*.png "$SHARE/"
 $SUDO install -d "$ROOT/usr/local/share/themes/TermOS/openbox-3"
-$SUDO install -m 644 "$S/openbox-theme/themerc" "$ROOT/usr/local/share/themes/TermOS/openbox-3/"
+$SUDO install -m 644 "$S/openbox-theme/themerc" "$S/openbox-theme/shade.xbm" "$S/openbox-theme/shade_toggled.xbm" "$ROOT/usr/local/share/themes/TermOS/openbox-3/"
 $SUDO install -m 644 "$DIR/termos-bashrc.sh" "$SHARE/bashrc-block"
 $SUDO install -m 644 "$DIR/termos-terminalrc" "$SHARE/terminalrc"
 $SUDO rm -f "$BIN/termos-cow"
