@@ -38,9 +38,11 @@ Keys: Alt+Tab / Alt+Shift+Tab switch apps, Alt+F4 close, Alt+F9 minimise, Alt+F1
 
 Apps in panes (1.3): the easy way is the grid button on every app's title bar (or right-click the title bar). Click it, pick a pane by name (Clock, Aquarium, Fire, Terminal...) and the app fills that pane, replacing the animation; *Back to a normal window* in the same menu takes it out. You can also restore an app down and drag it onto any pane (clock, aquarium, fire, the terminal...) and it fits that pane exactly, replacing the animation. Or right-click a pane and pick *Put an open app here* / *Open a new app here*. *Give back the animation* takes the app out and restores the pane. Alt+D docks an app into the current pane.
 
+New in 1.4: saved layouts (`layout save NAME`, `layout coding|writing|media`), workspaces (Super+1..4, dots on the status bar), snap keys (Super+arrows), notifications (`notes`, `dnd`), quick settings (Alt+S / `settings`), the command palette (Alt+Space), screenshots (PrtSc / `shot`), a live system graph pane (`pane graph`), plugin panes (`~/.config/termos/panes/`, see `termos-help plugins`), the app store (`store`), sounds (`sounds off`), and a boot splash with the version and boot progress.
+
 ## The ISO
 
-Download `termos-1.3-amd64.iso` from Releases, write it to a USB stick (balenaEtcher, Rufus or Ventoy) and boot it. Login: `termos`, password `live`. Pick **Install TermOS** in the boot menu to install.
+Download `termos-1.4-amd64.iso` from Releases, write it to a USB stick (balenaEtcher, Rufus or Ventoy) and boot it. Login: `termos`, password `live`. Pick **Install TermOS** in the boot menu to install.
 
 ## The real install
 

@@ -1,0 +1,39 @@
+# category|package|description   (the TermOS app store's picks; anything else: Search all)
+Internet|chromium|Chromium web browser
+Internet|thunderbird|Email and calendar
+Internet|transmission-gtk|BitTorrent client
+Internet|filezilla|FTP / SFTP file transfer
+Internet|hexchat|IRC chat
+Office|libreoffice|Office suite: documents, spreadsheets, slides
+Office|zathura|Minimal PDF viewer
+Office|evince|Document and PDF viewer
+Office|gnumeric|Light spreadsheet
+Office|calcurse|Calendar and to-do list (terminal)
+Graphics|gimp|Image editor
+Graphics|inkscape|Vector drawing
+Graphics|krita|Digital painting
+Graphics|blender|3D modelling and animation
+Graphics|feh|Fast image viewer
+Development|geany|Light code editor / IDE
+Development|neovim|Modern vim (terminal)
+Development|git|Version control
+Development|build-essential|C/C++ compiler and make
+Development|python3-pip|Python package installer
+Development|nodejs|JavaScript runtime
+Development|godot3|Godot game engine
+Media|vlc|Plays any video or audio
+Media|audacity|Audio editor
+Media|obs-studio|Screen recording and streaming
+Media|kdenlive|Video editor
+Media|yt-dlp|Download videos (terminal)
+Games|supertuxkart|Kart racing
+Games|0ad|Strategy game
+Games|minetest|Block building game
+Games|nethack-console|Classic dungeon game (terminal)
+Games|cataclysm-dda-curses|Survival game (terminal)
+Utilities|btop|System monitor (terminal)
+Utilities|gparted|Disk partition editor
+Utilities|file-roller|Open and make zip/tar archives
+Utilities|galculator|Calculator
+Utilities|ncdu|What uses disk space (terminal)
+Utilities|tldr|Short command examples (terminal)

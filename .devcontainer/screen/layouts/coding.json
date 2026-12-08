@@ -1,0 +1,20 @@
+{
+ "layout": "2ef0,200x50,0,0{123x50,0,0,0,76x50,124,0[76x29,124,0,1,76x20,124,30,2]}",
+ "panes": [
+  {
+   "cmd": "while :; do bash -i; done",
+   "app": [
+    "mousepad"
+   ],
+   "title": "Editor"
+  },
+  {
+   "cmd": "while :; do bash -i; done",
+   "active": true
+  },
+  {
+   "cmd": "while :; do /usr/local/share/termos/panes/build-watch 2>>\"$HOME/.cache/termos/panes.log\"; sleep 1; done"
+  }
+ ],
+ "name": "coding"
+}

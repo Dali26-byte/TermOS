@@ -1,0 +1,20 @@
+{
+ "layout": "1c21,200x50,0,0{89x50,0,0[89x32,0,0,0,89x17,0,33,2],110x50,90,0,1}",
+ "panes": [
+  {
+   "cmd": "while :; do cmus 2>>\"$HOME/.cache/termos/panes.log\"; sleep 1; done",
+   "active": true
+  },
+  {
+   "cmd": "while :; do cava 2>>\"$HOME/.cache/termos/panes.log\"; sleep 1; done"
+  },
+  {
+   "cmd": "while :; do bash -i; done",
+   "app": [
+    "firefox-esr"
+   ],
+   "title": "Firefox"
+  }
+ ],
+ "name": "media"
+}

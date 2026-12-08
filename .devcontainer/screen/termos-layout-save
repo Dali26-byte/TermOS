@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Ask for a name and save the screen on show now (panes + the apps in them) as a layout.
+echo
+read -rp "  Name for this layout (e.g. code): " n
+n=$(tr -cd 'A-Za-z0-9_-' <<<"$n")
+[ -z "$n" ] && exit 0
+termos-dock layout save "$n" && echo "  Open it again any time:  layout $n   (or right-click a pane > Layouts)"
+sleep 2.5

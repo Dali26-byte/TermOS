@@ -28,7 +28,12 @@ loop() { printf "while :; do %s 2>>\"\$HOME/.cache/termos/panes.log\"; sleep 1; 
 LAYOUT=$(cat "$HOME/.config/termos/layout" 2>/dev/null || echo classic)
 case "$LAYOUT" in dex) SESS=dex ;; *) LAYOUT=classic; SESS=termos ;; esac
 
-size() { if [ -n "${TMUX:-}" ]; then $T display -p '#{client_width} #{client_height}'; else echo "$(tput cols) $(tput lines)"; fi; }
+# the size of the TermOS screen: from its tmux client when one is attached (also when
+# called from outside, e.g. the settings window), else this terminal's size
+size() {
+  local s; s=$($T list-clients -F '#{client_width} #{client_height}' 2>/dev/null | head -1)
+  [ -n "$s" ] && echo "$s" || echo "$(tput cols) $(tput lines)"
+}
 
 build_classic() {
   read -r W H < <(size)
@@ -64,11 +69,14 @@ build_dex() {
 
 if [ "${1:-}" = --switch ]; then
   case "${2:-}" in dex) NEW=dex ;; classic) NEW=termos ;; *) echo "layouts: classic dex"; exit 1 ;; esac
-  OLD=$($T display -p '#{session_name}' 2>/dev/null)
+  OLD=$($T list-clients -F '#{client_session}' 2>/dev/null | head -1)
   $T has-session -t "$NEW" 2>/dev/null || { [ "$NEW" = dex ] && build_dex || build_classic; }
   # move every client over, then close the old layout (its animations stop)
   for c in $($T list-clients -F '#{client_name}'); do $T switch-client -c "$c" -t "$NEW"; done
-  [ -n "$OLD" ] && [ "$OLD" != "$NEW" ] && $T kill-session -t "$OLD"
+  if [ -n "$OLD" ] && [ "$OLD" != "$NEW" ]; then
+    termos-dock release-all "$OLD" 2>/dev/null   # its docked apps float again instead of staying frameless
+    $T kill-session -t "$OLD"
+  fi
   exit 0
 fi
 

@@ -1,0 +1,20 @@
+{
+ "layout": "bfac,200x50,0,0{143x50,0,0,0,56x50,144,0[56x19,144,0,1,56x30,144,20,2]}",
+ "panes": [
+  {
+   "cmd": "while :; do bash -i; done",
+   "app": [
+    "mousepad"
+   ],
+   "title": "Editor"
+  },
+  {
+   "cmd": "while :; do termos-clock 2>>\"$HOME/.cache/termos/panes.log\"; sleep 1; done"
+  },
+  {
+   "cmd": "while :; do /usr/local/share/termos/panes/pomodoro 2>>\"$HOME/.cache/termos/panes.log\"; sleep 1; done",
+   "active": true
+  }
+ ],
+ "name": "writing"
+}

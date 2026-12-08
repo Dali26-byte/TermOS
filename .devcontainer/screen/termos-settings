@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# TermOS quick settings: volume, brightness, Wi-Fi, Bluetooth, theme, clock, layout,
+# notifications and sounds, in one list.  settings, or Alt+S.
+if [ "${1:-}" = --float ]; then exec termos-dock float "termos-settings" 64x22 "Quick settings"; fi
+source /usr/local/share/termos/bashrc-block 2>/dev/null
+G=$'\e[1;92m'; N=$'\e[0m'
+vol() {
+  if command -v wpctl >/dev/null; then
+    v=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null); [ -z "$v" ] && { echo "no sound card"; return; }
+    [[ $v == *MUTED* ]] && echo muted || awk '{printf "%d%%", $2*100}' <<<"$v"
+  elif command -v amixer >/dev/null; then amixer get Master 2>/dev/null | grep -o '[0-9]*%' | head -1
+  else echo "no sound card"; fi
+}
+setvol() {
+  if command -v wpctl >/dev/null; then
+    case $1 in mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;; *) wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ "$1" ;; esac
+  else
+    case $1 in mute) amixer -q set Master toggle ;; *) amixer -q set Master "${1/\%-/%-}" ;; esac
+  fi 2>/dev/null
+}
+bright() { command -v brightnessctl >/dev/null && brightnessctl -m 2>/dev/null | cut -d, -f4 | grep . || echo "n/a"; }
+wifi_state() { nmcli -t -f active,ssid dev wifi 2>/dev/null | awk -F: '$1=="yes"{print $2; exit}' | grep . || echo "not connected"; }
+bt_state() {
+  command -v bluetoothctl >/dev/null || { echo "n/a"; return; }
+  bluetoothctl show 2>/dev/null | grep -q "Powered: yes" && echo on || { bluetoothctl list 2>/dev/null | grep -q . && echo off || echo "no adapter"; }
+}
+dnd() { [ "$(dunstctl is-paused 2>/dev/null)" = true ] && echo on || echo off; }
+pick() { fzf --reverse --no-info --prompt="$1 > " --height=100%; }
+while :; do
+  L=$(cat "$HOME/.config/termos/layout" 2>/dev/null || echo classic)
+  c=$(printf '%s\n' \
+    "Volume up         $(vol)" "Volume down" "Mute / unmute" \
+    "Brightness up     $(bright)" "Brightness down" \
+    "Wi-Fi             $(wifi_state)" \
+    "Bluetooth         $(bt_state)" \
+    "Theme             $(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)" \
+    "Clock style       $(cat "$HOME/.config/termos/clock" 2>/dev/null || echo digital)" \
+    "Screen layout     $L" \
+    "Do not disturb    $(dnd)" \
+    "Notifications" \
+    "Sounds            $(cat "$HOME/.config/termos/sounds" 2>/dev/null || echo on)" \
+    "Screenshot in 3 s" \
+    "Done" | pick settings)
+  case "$c" in
+    "Volume up"*) setvol 5%+ ;; "Volume down"*) setvol 5%- ;; "Mute"*) setvol mute ;;
+    "Brightness up"*) brightnessctl -q set +10% 2>/dev/null ;; "Brightness down"*) brightnessctl -q set 10%- 2>/dev/null ;;
+    "Wi-Fi"*) termos-wifi ;;
+    "Bluetooth"*)
+      b=$(printf '%s\n' "Turn on" "Turn off" "Pair a device (scan 10 s)" "Back" | pick bluetooth)
+      case "$b" in
+        "Turn on") rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on ;;
+        "Turn off") bluetoothctl power off ;;
+        Pair*) bluetoothctl power on >/dev/null; echo "  scanning..."; bluetoothctl --timeout 10 scan on >/dev/null
+               d=$(bluetoothctl devices | sed 's/^Device //' | fzf --reverse --with-nth=2.. --prompt='pair > ' | awk '{print $1}')
+               [ -n "$d" ] && { bluetoothctl pair "$d" && bluetoothctl trust "$d" && bluetoothctl connect "$d"; sleep 2; } ;;
+      esac ;;
+    "Theme"*) theme ;;
+    "Clock style"*) clock ;;
+    "Screen layout"*)
+      s=$(printf '%s\n' classic dex $(termos-dock layout list 2>/dev/null | awk '{print $1}') | pick layout)
+      [ -n "$s" ] && layout "$s"; sleep 1 ;;
+    "Do not disturb"*) termos-notify --dnd toggle >/dev/null ;;
+    "Notifications") clear; termos-notify --list; read -rsn1 -p "  any key" ;;
+    "Sounds"*) [ "$(cat "$HOME/.config/termos/sounds" 2>/dev/null || echo on)" = on ] && termos-sound off || termos-sound on; sleep 0.5 ;;
+    "Screenshot"*) exec termos-shot 3 ;;
+    *) exit 0 ;;
+  esac
+  tmux -L termos refresh-client -S 2>/dev/null
+done

@@ -1,0 +1,72 @@
+#!/usr/bin/python3
+"""TermOS pane: a Pomodoro timer. 25 min work, 5 min break (every 4th: 15).
+Keys (click the pane first): space start/pause  r reset  s skip."""
+import curses, math, subprocess, time
+
+WORK, SHORT, LONG = 25 * 60, 5 * 60, 15 * 60
+BIG = {"0": ["███", "█ █", "█ █", "█ █", "███"], "1": ["  █", "  █", "  █", "  █", "  █"],
+       "2": ["███", "  █", "███", "█  ", "███"], "3": ["███", "  █", "███", "  █", "███"],
+       "4": ["█ █", "█ █", "███", "  █", "  █"], "5": ["███", "█  ", "███", "  █", "███"],
+       "6": ["███", "█  ", "███", "█ █", "███"], "7": ["███", "  █", "  █", "  █", "  █"],
+       "8": ["███", "█ █", "███", "█ █", "███"], "9": ["███", "█ █", "███", "  █", "███"],
+       ":": [" ", "█", " ", "█", " "]}
+
+
+def notify(t, b):
+    subprocess.Popen(["termos-notify", t, b], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def main(scr):
+    curses.curs_set(0); scr.nodelay(True); curses.use_default_colors()
+    mode, done, left, running, last = "work", 0, WORK, False, time.time()
+    while True:
+        now = time.time()
+        if running:
+            left -= now - last
+        last = now
+        if left <= 0:
+            if mode == "work":
+                done += 1
+                mode = "break"; left = LONG if done % 4 == 0 else SHORT
+                notify("Pomodoro", "Work done (%d today). Take a %d minute break." % (done, left // 60))
+            else:
+                mode = "work"; left = WORK
+                notify("Pomodoro", "Break over. Back to work.")
+        k = scr.getch()
+        if k == ord(" "):
+            running = not running
+        elif k == ord("r"):
+            mode, left, running = "work", WORK, False
+        elif k == ord("s"):
+            left = 0
+        elif k == ord("q"):
+            return
+        rows, cols = scr.getmaxyx()
+        scr.erase()
+        m, s = divmod(int(math.ceil(max(0, left))), 60)
+        txt = "%02d:%02d" % (min(m, 99), s)
+        title = ("WORK" if mode == "work" else "BREAK") + ("" if running else "  (paused)")
+        try:
+            if cols >= 24 and rows >= 9:
+                w = sum(len(BIG[c][0]) + 1 for c in txt)
+                y0, x0 = max(0, rows // 2 - 4), max(0, (cols - w) // 2)
+                scr.addstr(y0, max(0, (cols - len(title)) // 2), title, curses.A_BOLD)
+                for r in range(5):
+                    x = x0
+                    for c in txt:
+                        scr.addstr(y0 + 2 + r, x, BIG[c][r]); x += len(BIG[c][0]) + 1
+                info = "done today: %d   space start/pause  r reset  s skip" % done
+                scr.addstr(y0 + 8, max(0, (cols - len(info)) // 2), info[:cols - 1], curses.A_DIM)
+            else:
+                scr.addstr(0, 0, ("%s %s  #%d" % (title, txt, done))[:cols - 1])
+        except curses.error:
+            pass
+        scr.refresh()
+        time.sleep(0.2)
+
+
+if __name__ == "__main__":
+    try:
+        curses.wrapper(main)
+    except KeyboardInterrupt:
+        pass

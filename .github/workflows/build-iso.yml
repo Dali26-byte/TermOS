@@ -25,23 +25,51 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build ISO
         run: bash iso/build.sh
-      - name: Publish to the "TermOS 1.3" release
+      - name: Publish to the "TermOS 1.4" release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3
-          name: TermOS 1.3
+          tag_name: v1.4
+          name: TermOS 1.4
           make_latest: true
           overwrite_files: true
           files: |
-            out/termos-1.3-amd64.iso
-            out/termos-1.3-amd64.iso.sha256
+            out/termos-1.4-amd64.iso
+            out/termos-1.4-amd64.iso.sha256
           body: |
-            TermOS 1.3, based on Debian 12. Boots straight into the TermOS screen.
-            Write termos-1.3-amd64.iso to a USB stick (Rufus, balenaEtcher or Ventoy),
+            TermOS 1.4, based on Debian 12. Boots straight into the TermOS screen.
+            Write termos-1.4-amd64.iso to a USB stick (Rufus, balenaEtcher or Ventoy),
             boot from it, and pick Start TermOS to try it, or Install to put it on a disk.
             Live login: termos / live.
 
-            New in 1.3
+            New in 1.4
+            - Saved layouts: `layout save NAME` keeps the pane grid and the apps docked in it;
+              `layout NAME` reopens it all on a new workspace. Built in: coding, writing, media.
+            - Workspaces: Super+1..4 (or Ctrl+Alt+1..4, Alt+1..4 in the screen). Each has its own
+              panes and docked apps; dots on the status bar show them and are clickable.
+            - Snap keys: Super+arrows (or Ctrl+Alt+arrows) push the app in front into the next
+              pane; an app already there swaps places.
+            - Notifications: theme-coloured toasts for low battery, Wi-Fi drops, finished downloads,
+              updates, screenshots and installs. A BELL count on the status bar; `notes` lists
+              them, `dnd` is do not disturb.
+            - Quick settings (Alt+S, Ctrl+Alt+S, `settings`): volume, brightness, Wi-Fi, Bluetooth,
+              theme, clock, layout, do not disturb, sounds. Volume and brightness keys work too.
+            - Command palette (Alt+Space): one search over apps, TermOS commands, layouts,
+              workspaces and your files.
+            - Screenshots: PrtSc screen, Shift+PrtSc region, Alt+PrtSc window, or a single pane from
+              the right-click menu. Saved to ~/Pictures/Screenshots and copied to the clipboard.
+            - System graph pane: live CPU, memory, network and temperature graphs in the theme
+              colour. Right-click a pane > Show in this pane, or `pane graph`.
+            - Plugin panes: drop a script in ~/.config/termos/panes/ and it appears in
+              Show in this pane. Built in: weather, pomodoro, build-watch.
+            - App store (`store`): picks by category, search every Debian package, Flathub apps,
+              and remove what you installed.
+            - Sounds: a start-up chime and subtle clicks for lock, docking and notifications
+              (`sounds off` to silence them). Boot splash shows the version and boot progress.
+            - Fixes: switching classic/dex from settings or the palette works outside the shell;
+              apps docked in a layout float again (with their title bar) when the layout or the
+              screen restarts; menus and pop-ups stay on top of apps.
+
+            Earlier, in 1.3
             - Real windows: apps open maximised with a slim title bar and can be minimised
               (Alt+F9) or restored down (Alt+F10), moved with Alt+drag, resized with Alt+right-drag.
             - Pane button: every app's title bar has a grid button (or right-click the title bar).

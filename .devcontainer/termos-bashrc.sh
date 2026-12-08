@@ -43,7 +43,7 @@ dash() {
     free -h | awk '/^Mem:/ {print "  RAM used " $3 " of " $2}'
   fi
   echo
-  echo "  open  pick an app    win  switch apps    help-termos  all commands"
+  echo "  open  pick an app    store  get apps    Alt+Space  search everything    help-termos  all commands"
   echo
 }
 
@@ -59,9 +59,30 @@ wallpaper()      { termos-wallpaper "$@"; }
 save-setup()     { termos-persist "$@"; }
 install-termos() { termos-install "$@"; }
 update-termos()  { termos-update "$@"; }
+settings()       { termos-settings "$@"; }     # quick settings (Alt+S)
+store()          { termos-store "$@"; }        # app store
+shot()           { termos-shot "$@"; }         # screenshot: shot, shot region, shot window, shot pane
+notes()          { termos-notify --list; }     # notifications so far
+dnd()            { termos-notify --dnd "${1:-toggle}"; }   # do not disturb on/off
+sounds()         { termos-sound "${1:-status}"; }          # sounds on/off
+palette()        { termos-palette "$@"; }      # search everything (Alt+Space)
+ws()             { termos-dock ws "${1:?usage: ws 1-4}"; } # go to a workspace
+
+# pane            -> pick what the pane you are in shows (clock, fire, graph, weather ...)
+# pane graph      -> switch straight to one
+pane() {
+  local k="$1" id="${TMUX_PANE:-}"
+  [ -z "$id" ] && { echo "Run pane inside the TermOS screen."; return 1; }
+  if [ -z "$k" ]; then
+    k=$(termos-dock panes | fzf --prompt='show in this pane > ' --height=14 --reverse | awk '{print $1}')
+    [ -z "$k" ] && return
+  fi
+  termos-dock set "$id" "$k" || echo "Pane programs: $(termos-dock panes | awk '{printf "%s ", $1}')"
+}
 
 # restart-termos -> rebuild the TermOS screen (the session brings it back)
 restart-termos() {
+  termos-dock release-all 2>/dev/null
   tmux -L termos kill-server 2>/dev/null
   pkill -u "$USER" -x xfce4-terminal
 }
@@ -71,6 +92,7 @@ wifi() { termos-wifi "$@"; }
 
 exit-termos() {
   touch "$HOME/.cache/termos-exit"
+  termos-dock release-all 2>/dev/null
   tmux -L termos kill-server 2>/dev/null
   pkill -u "$USER" -x xfce4-terminal
 }
@@ -95,22 +117,39 @@ clock() {
   echo "Clock set to $s."
 }
 
-# layout          -> pick a screen layout from a list
-# layout dex      -> the sci-fi layout (system panels, shell, files, network)
-# layout classic  -> the animated layout (aquarium, clock, matrix, fire ...)
+# layout             -> pick a layout: classic, dex or one you saved
+# layout dex         -> the sci-fi layout (system panels, shell, files, network)
+# layout classic     -> the animated layout (aquarium, clock, matrix, fire ...)
+# layout save NAME   -> save the screen as it is now: its panes and the apps in them
+# layout NAME        -> open a saved layout (coding, writing, media come built in)
+#                       on a new workspace;  layout list / layout rm NAME
 layout() {
   local l="$1"
+  case "$l" in
+    save) [ -z "$2" ] && { echo "usage: layout save NAME"; return 1; }; termos-dock layout save "$2"; return ;;
+    rm)   [ -z "$2" ] && { echo "usage: layout rm NAME"; return 1; }; termos-dock layout rm "$2"; return ;;
+    list) echo "classic        screen layout"; echo "dex            screen layout"; termos-dock layout list; return ;;
+  esac
   if [ -z "$l" ]; then
-    l=$(printf '%s\n' classic dex | fzf --prompt='layout > ' --height=8 --reverse)
+    l=$( { printf '%s\n' "classic        screen layout" "dex            screen layout"; termos-dock layout list 2>/dev/null; } |
+         fzf --prompt='layout > ' --height=14 --reverse | awk '{print $1}')
     [ -z "$l" ] && return
   fi
-  case "$l" in classic|dex) ;; *) echo "Layouts: classic dex"; return 1 ;; esac
-  mkdir -p "$HOME/.config/termos"; echo "$l" > "$HOME/.config/termos/layout"
-  if [[ "${TMUX:-}" == */termos,* ]]; then
-    termos-screen --switch "$l"
-  else
-    echo "Layout set to $l. It shows the next time the screen starts (restart-termos)."
-  fi
+  case "$l" in
+    classic|dex)
+      mkdir -p "$HOME/.config/termos"; echo "$l" > "$HOME/.config/termos/layout"
+      if tmux -L termos has-session 2>/dev/null; then
+        termos-screen --switch "$l"
+      else
+        echo "Layout set to $l. It shows the next time the screen starts (restart-termos)."
+      fi ;;
+    *)
+      if termos-dock layout list 2>/dev/null | awk '{print $1}' | grep -qx -- "$l"; then
+        termos-dock layout load "$l"
+      else
+        echo "No layout called '$l'. Layouts: classic dex $(termos-dock layout list 2>/dev/null | awk '{printf "%s ", $1}')"; return 1
+      fi ;;
+  esac
 }
 
 zoom() { tmux -L termos resize-pane -Z; }
@@ -163,8 +202,8 @@ theme() {
   done
   # Bold text keeps the pane's colour (so the fire is all one colour)
   if grep -q "^ColorBoldUseDefault=" "$rc"; then sed -i "s|^ColorBoldUseDefault=.*|ColorBoldUseDefault=TRUE|" "$rc"; else echo "ColorBoldUseDefault=TRUE" >> "$rc"; fi
-  printf 'set -g pane-border-style "fg=%s"\nset -g pane-active-border-style "fg=%s"\nset -g status-style "bg=%s,fg=%s"\nset -g status-left " #[bold,fg=%s]TermOS#[default]  Alt+H help "\nset -g status-right "#[fg=%s]#(termos-status)"\n' \
-    "$border" "$acc" "$sel" "$fg" "$acc" "$acc" > "$HOME/.config/termos/tmux-theme.conf"
+  printf 'set -g pane-border-style "fg=%s"\nset -g pane-active-border-style "fg=%s"\nset -g status-style "bg=%s,fg=%s"\nset -g status-left " #[bold,fg=%s]TermOS#[default]  Alt+H help "\nset -g status-right "#[fg=%s]#(termos-status)"\nset -g window-status-current-style "fg=%s,bold"\n' \
+    "$border" "$acc" "$sel" "$fg" "$acc" "$acc" "$acc" > "$HOME/.config/termos/tmux-theme.conf"
   tmux -L termos source-file "$HOME/.config/termos/tmux-theme.conf" 2>/dev/null
   # recolour the aquarium and fire right away
   local p
@@ -173,6 +212,7 @@ theme() {
     tmux -L termos set -p -t "$p" window-active-style "fg=$acc"
   done
   [ -f "$HOME/.config/termos/wallpaper" ] && termos-wallpaper on >/dev/null
+  termos-notify --theme >/dev/null 2>&1
   _termos_load_theme
   echo "Theme set to $t. Type restart-termos to recolour the matrix rain too."
 }

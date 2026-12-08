@@ -38,6 +38,20 @@ htop
 i3lock
 xss-lock
 x11-utils
+xdotool
+
+# --- 1.4: notifications, screenshots, settings, store ---
+dunst
+libnotify-bin
+maim
+slop
+xclip
+inotify-tools
+brightnessctl
+bluez
+rfkill
+flatpak
+xdg-utils
 
 # --- boot splash ---
 plymouth

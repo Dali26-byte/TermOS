@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# TermOS screenshots: saved to ~/Pictures and copied to the clipboard.
+#   shot              the whole screen          (PrtSc)
+#   shot region       drag a box                (Shift+PrtSc)
+#   shot window       the app in front          (Alt+PrtSc)
+#   shot pane [ID]    one pane of the TermOS screen (right-click a pane > Screenshot)
+#   shot 5            the whole screen in 5 seconds
+DIR="$HOME/Pictures/Screenshots"; mkdir -p "$DIR"
+F="$DIR/TermOS-$(date +%Y%m%d-%H%M%S).png"
+i=2; while [ -e "$F" ]; do F="$DIR/TermOS-$(date +%Y%m%d-%H%M%S)-$i.png"; i=$((i+1)); done
+what=${1:-screen}
+if [[ $what =~ ^[0-9]+$ ]]; then sleep "$what"; what=screen; fi
+if [ -n "${TMUX:-}" ] && [ "$what" != pane ]; then sleep 0.3; fi   # let the prompt settle
+ok=0
+if command -v maim >/dev/null; then
+  case "$what" in
+    screen) maim -u "$F" && ok=1 ;;
+    region) maim -u -s -b 2 -c 0.35,1,0.69 "$F" && ok=1 ;;
+    window) w=$(xdotool getactivewindow 2>/dev/null); [ -n "$w" ] && maim -u -i "$w" "$F" && ok=1 ;;
+    pane)   g=$(termos-dock geom "${2:-}"); [ -n "$g" ] && maim -u -g "$g" "$F" && ok=1 ;;
+    *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  esac
+else
+  # no maim: ImageMagick's import does the screen and pane
+  case "$what" in
+    pane) g=$(termos-dock geom "${2:-}"); import -window root -crop "$g" +repage "$F" && ok=1 ;;
+    *) import -window root "$F" && ok=1 ;;
+  esac
+fi
+if [ $ok = 1 ] && [ -s "$F" ]; then
+  command -v xclip >/dev/null && { xclip -selection clipboard -t image/png -i "$F" >/dev/null 2>&1 & }
+  termos-sound dock
+  termos-notify "Screenshot saved" "${F/#$HOME/~}  (also copied)" low >/dev/null 2>&1
+  echo "Saved ${F/#$HOME/~} and copied it."
+else
+  rm -f "$F"; echo "No screenshot taken."; exit 1
+fi

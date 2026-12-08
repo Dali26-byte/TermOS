@@ -47,3 +47,21 @@ fun message_cb(text) {
   m.sprite.SetPosition(Window.GetX() + Window.GetWidth() / 2 - m.image.GetWidth() / 2, Window.GetY() + Window.GetHeight() - 40, 2);
 }
 Plymouth.SetMessageFunction(message_cb);
+
+# Version under the bar, and the last few boot steps, dim, like a terminal
+ver.image = Image.Text("TermOS 1.4", 0.35, 1.0, 0.69);
+ver.sprite = Sprite(ver.image);
+ver.sprite.SetPosition(Window.GetX() + Window.GetWidth() / 2 - ver.image.GetWidth() / 2, by + 22, 2);
+lines = 4;
+for (i = 0; i < lines; i++) { log[i] = ""; logsp[i] = Sprite(); }
+fun status_cb(text) {
+  for (i = 0; i < lines - 1; i++) log[i] = log[i + 1];
+  log[lines - 1] = "> " + text;
+  for (i = 0; i < lines; i++) {
+    img = Image.Text(log[i], 0.2, 0.55, 0.4);
+    logsp[i].SetImage(img);
+    logsp[i].SetPosition(Window.GetX() + Window.GetWidth() / 2 - img.GetWidth() / 2, by + 60 + i * 18, 2);
+    logsp[i].SetOpacity(0.35 + i * 0.2);
+  }
+}
+Plymouth.SetUpdateStatusFunction(status_cb);

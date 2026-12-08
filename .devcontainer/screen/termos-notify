@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# TermOS notifications: small toasts in the theme colour (dunst) plus a bell on the status bar.
+#   termos-notify "Title" "message" [low|normal|critical]   show one
+#   termos-notify --list        every notification so far (also: notes); marks them read
+#   termos-notify --clear       forget them all
+#   termos-notify --dnd on|off|toggle   do not disturb (toasts wait until it is off)
+#   termos-notify --count       unread count (the status bar uses it)
+#   termos-notify --theme       recolour the toasts to the current theme
+#   termos-notify --watch       background helper: battery low, Wi-Fi drops, downloads, updates
+C="$HOME/.cache/termos"; LOG="$C/notes"; UNREAD="$C/notes-unread"
+mkdir -p "$C"
+
+theme_vals() {   # accent fg bg
+  case "$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)" in
+    blue) echo "#5ab4ff #d4e4f7 #060a12" ;; amber) echo "#ffb000 #f2e2c4 #0f0a03" ;;
+    purple) echo "#c792ea #e6dcf2 #0b0712" ;; red) echo "#ff5f6d #f2d4d6 #120607" ;;
+    pink) echo "#ff79c6 #f7dcec #12060d" ;; cyan) echo "#4fd6be #d2f2ec #061210" ;;
+    white) echo "#ffffff #e0e0e0 #0a0a0a" ;; *) echo "#5affaf #cfe8dc #060d0a" ;;
+  esac
+}
+
+write_theme() {
+  read -r acc fg bg <<<"$(theme_vals)"
+  mkdir -p "$HOME/.config/dunst"
+  cat > "$HOME/.config/dunst/dunstrc" <<EOT
+# Made by termos-notify from your TermOS theme (theme <name> rewrites it)
+[global]
+    origin = top-right
+    offset = 16x16
+    width = 340
+    notification_limit = 4
+    frame_width = 1
+    frame_color = "$acc"
+    separator_color = frame
+    corner_radius = 0
+    padding = 10
+    horizontal_padding = 12
+    font = JetBrains Mono 9
+    format = "<b>%s</b>\n%b"
+    markup = full
+    alignment = left
+    icon_position = off
+    show_indicators = no
+    mouse_left_click = close_current
+    mouse_right_click = close_all
+[urgency_low]
+    background = "$bg"
+    foreground = "$fg"
+    timeout = 4
+[urgency_normal]
+    background = "$bg"
+    foreground = "$fg"
+    timeout = 6
+[urgency_critical]
+    background = "$bg"
+    foreground = "$acc"
+    frame_color = "#ff5f6d"
+    timeout = 0
+EOT
+}
+
+start_dunst() {
+  [ -f "$HOME/.config/dunst/dunstrc" ] || write_theme
+  command -v dunst >/dev/null || return 0
+  pkill -u "$USER" -x dunst 2>/dev/null; sleep 0.2
+  setsid -f dunst >/dev/null 2>&1
+}
+
+send() {
+  local t="$1" b="${2:-}" u="${3:-normal}"
+  printf '%s\t%s\t%s\n' "$(date '+%d %b %H:%M')" "$t" "$b" >> "$LOG"
+  tail -n 200 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+  echo $(( $(cat "$UNREAD" 2>/dev/null || echo 0) + 1 )) > "$UNREAD"
+  tmux -L termos refresh-client -S 2>/dev/null
+  if command -v notify-send >/dev/null; then
+    notify-send -a TermOS -u "$u" "$t" "$b" 2>/dev/null
+  fi
+  [ "$(dunstctl is-paused 2>/dev/null)" = true ] || termos-sound notify
+}
+
+watch() {
+  local bat_warned=0 net_was="" upd_last=0 upd_seen=-1
+  # downloads finished: anything new in ~/Downloads that is not a part-file
+  if command -v inotifywait >/dev/null; then
+    mkdir -p "$HOME/Downloads"
+    ( inotifywait -mq -e close_write -e moved_to --format '%f' "$HOME/Downloads" 2>/dev/null |
+      while read -r f; do
+        case "$f" in *.part|*.crdownload|*.tmp|*.download|.*) continue ;; esac
+        sleep 1; [ -f "$HOME/Downloads/$f" ] && send "Download finished" "$f  (in ~/Downloads)" low
+      done ) &
+  fi
+  while :; do
+    # battery
+    for b in /sys/class/power_supply/BAT*; do
+      [ -r "$b/capacity" ] || continue
+      c=$(cat "$b/capacity"); s=$(cat "$b/status" 2>/dev/null)
+      if [ "$s" != Discharging ]; then bat_warned=0
+      elif [ "$c" -le 5 ] && [ $bat_warned -lt 2 ]; then send "Battery almost empty" "${c}% left. Plug in now." critical; bat_warned=2
+      elif [ "$c" -le 15 ] && [ $bat_warned -lt 1 ]; then send "Battery low" "${c}% left." normal; bat_warned=1; fi
+      break
+    done
+    # network
+    if command -v nmcli >/dev/null; then
+      now=$(nmcli -t -f active,ssid dev wifi 2>/dev/null | awk -F: '$1=="yes"{print $2; exit}')
+      [ -z "$now" ] && nmcli -t -f type,state dev 2>/dev/null | grep -q '^ethernet:connected' && now="(wired)"
+      if [ "$net_was" != "" ] && [ "$net_was" != "$now" ]; then
+        if [ -z "$now" ]; then send "Disconnected" "Lost the connection to ${net_was}. Type wifi to reconnect." normal
+        else send "Connected" "Online via ${now}." low; fi
+      fi
+      net_was=${now:-}
+      [ -z "$net_was" ] && net_was=" "
+    fi
+    # updates, every 6 hours (from the lists apt already has)
+    if [ $(( $(date +%s) - upd_last )) -ge 21600 ]; then
+      upd_last=$(date +%s)
+      n=$(apt list --upgradable 2>/dev/null | grep -c '\[upgradable')
+      if [ "$n" -gt 0 ] && [ "$n" != "$upd_seen" ]; then
+        send "Updates ready" "$n package updates. Type update-termos to install them." low
+      fi
+      upd_seen=$n
+    fi
+    sleep 20
+  done
+}
+
+case "${1:-}" in
+  --watch) watch ;;
+  --start) write_theme; start_dunst ;;
+  --theme) write_theme; pgrep -u "$USER" -x dunst >/dev/null && start_dunst; true ;;
+  --count) n=$(cat "$UNREAD" 2>/dev/null || echo 0); [ "$n" -gt 0 ] 2>/dev/null && printf '%s' "$n" ;;
+  --clear) : > "$LOG"; echo 0 > "$UNREAD"; tmux -L termos refresh-client -S 2>/dev/null; echo "Notifications cleared." ;;
+  --dnd)
+    case "${2:-toggle}" in
+      on) dunstctl set-paused true ;; off) dunstctl set-paused false ;; *) dunstctl set-paused toggle ;;
+    esac 2>/dev/null
+    [ "$(dunstctl is-paused 2>/dev/null)" = true ] && echo "Do not disturb is on." || echo "Do not disturb is off."
+    tmux -L termos refresh-client -S 2>/dev/null ;;
+  --list|"")
+    if [ ! -s "$LOG" ]; then echo "No notifications yet."
+    else
+      G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
+      tac "$LOG" | head -40 | while IFS=$'\t' read -r d t b; do printf '  %s%s%s  %s%s%s\n      %s\n' "$D" "$d" "$N" "$G" "$t" "$N" "$b"; done
+    fi
+    echo 0 > "$UNREAD"; tmux -L termos refresh-client -S 2>/dev/null ;;
+  -*) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) send "$@" ;;
+esac

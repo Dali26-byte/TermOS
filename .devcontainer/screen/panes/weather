@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# TermOS pane: the weather (wttr.in), refreshed every 30 minutes.
+# Set your city:  echo "Kochi" > ~/.config/termos/weather-city   (blank = found from your IP)
+while :; do
+  city=$(cat "$HOME/.config/termos/weather-city" 2>/dev/null)
+  cols=$(tput cols)
+  if [ "$cols" -ge 63 ]; then fmt="?0QF"; else fmt="?0QFn"; fi
+  out=$(curl -fsm 10 "https://wttr.in/${city// /+}${fmt}&lang=en" 2>/dev/null)
+  clear
+  if [ -n "$out" ]; then
+    echo "  ${city:-Your area}"; echo "$out" | sed 's/^/ /'
+    echo; echo "  $(curl -fsm 10 "https://wttr.in/${city// /+}?format=%l:+%C,+%t+(feels+%f),+wind+%w" 2>/dev/null)" | cut -c1-"$cols"
+  else
+    echo; echo "  Weather needs the internet."; echo "  Trying again in a minute."; sleep 60; continue
+  fi
+  sleep 1800
+done

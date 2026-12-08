@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 # Every TermOS command and key, in one list (help-termos, Alt+H).
+#   termos-help plugins   how to add your own pane
 G=$'\e[1;92m'; N=$'\e[0m'
+if [ "${1:-}" = plugins ]; then
+cat <<PLUG
+
+  ${G}Your own panes${N}
+  Any program in ~/.config/termos/panes/ can be shown in a pane:
+  right-click a pane > Show in this pane, or type  pane <name>  in it.
+
+    mkdir -p ~/.config/termos/panes
+    nano ~/.config/termos/panes/hello        # e.g.  #!/bin/sh
+                                             #       while :; do clear; date; sleep 1; done
+    chmod +x ~/.config/termos/panes/hello
+
+  Built in: weather (set ~/.config/termos/weather-city), pomodoro,
+  build-watch (set ~/.config/termos/build-dir and build-cmd), system graph.
+PLUG
+exit 0
+fi
 cat <<HELP
   ${G}Apps${N}
   open              searchable list of apps      open <name>   start one (open firefox)
@@ -8,11 +26,18 @@ cat <<HELP
   files             file manager with picture previews
   music             music player with a visualiser (songs go in ~/Music)
   games             pick a terminal game
+  store             app store: picks by category, every Debian app, Flathub
+  Alt+Space         palette: search apps, commands, layouts and files at once
 
   ${G}Look${N}
   theme             change colours (theme blue, theme amber ...)
   clock             change the clock: digital analog dots big binary words minimal
   layout            switch the screen: classic (animations) or dex (sci-fi system panels)
+  layout save NAME  save the panes and the apps in them   layout NAME  open it again
+                    built in: coding, writing, media      layout list / layout rm NAME
+  pane              change what this pane shows: clock, graph, weather, pomodoro ...
+  settings / Alt+S  quick settings: volume, brightness, Wi-Fi, Bluetooth, theme ...
+  sounds on|off     start-up chime and clicks
   wallpaper on|off  faint TermOS wallpaper behind the terminal
   saver             start the screensaver now
   dash              welcome screen        welcome   the first-boot tour again
@@ -20,6 +45,8 @@ cat <<HELP
   ${G}System${N}
   wifi              pick a Wi-Fi network and connect
   lock              lock the screen
+  shot              screenshot (shot region, shot window, shot pane, shot 5 = in 5 s)
+  notes             notifications so far       dnd   do not disturb on/off
   update-termos     get the newest TermOS and system updates
   save-setup        keep your files and settings on the USB (live USB only)
   install-termos    put TermOS on this computer's disk
@@ -29,14 +56,18 @@ cat <<HELP
   ${G}Keys${N}
   Alt+Tab / Alt+Shift+Tab   next / previous app     Alt+F4   close the app in front
   Alt+Z   zoom this pane      Alt+L   lock      Alt+H   this help
+  Super+1..4  workspaces (also Ctrl+Alt+1..4, or click the dots on the status bar)
+  Super+arrows  push the app in front into the next pane (also Ctrl+Alt+arrows)
+  PrtSc  screenshot    Shift+PrtSc  a region    Alt+PrtSc  the app in front
   Alt+F9  minimise app        Alt+F10  maximise / restore down
   Alt+drag  move an app       Alt+right-drag  resize an app
   EASY WAY: click the grid button on an app's title bar (or right-click
     the title bar) and pick a pane - Clock, Fire, Terminal... - the app fills it.
     Pick 'Back to a normal window' from the same button to take it out.
   Or drag an app onto a pane and it fills that pane, replacing its animation.
-  Right-click a pane: put an open app here, open a new app here,
-    give back the animation, take the app out, zoom, lock.
+  Right-click a pane: put an open app here, open a new app here, show in this pane,
+    give back the animation, take an app out, layouts, workspaces, zoom,
+    screenshot, settings, lock.
   Alt+D   put an open app into this pane.   termos-dock list   see docked apps
   Click a pane to type in it. Apps open maximised.
   Idle 5 min: screensaver.  Idle 10 min: lock (on the ISO).

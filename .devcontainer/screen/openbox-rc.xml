@@ -31,6 +31,37 @@
     <keybind key="A-S-Tab"><action name="PreviousWindow"><dialog>none</dialog><bar>no</bar><finalactions><action name="Focus"/><action name="Raise"/><action name="Unshade"/></finalactions></action></keybind>
     <!-- sent by termos-dock when you right-click a pane: the pane menu, on top of everything -->
     <keybind key="C-A-F12"><action name="ShowMenu"><menu>termos-pane</menu></action></keybind>
+    <!-- Alt+Space: search everything.  Ctrl+Alt+S: quick settings (Alt+S in the screen) -->
+    <keybind key="A-space"><action name="Execute"><command>termos-palette --float</command></action></keybind>
+    <keybind key="C-A-s"><action name="Execute"><command>termos-settings --float</command></action></keybind>
+    <!-- Super+arrows (or Ctrl+Alt+arrows): push the app in front into the next pane -->
+    <keybind key="W-Left"><action name="Execute"><command>termos-dock snap left</command></action></keybind>
+    <keybind key="C-A-Left"><action name="Execute"><command>termos-dock snap left</command></action></keybind>
+    <keybind key="W-Right"><action name="Execute"><command>termos-dock snap right</command></action></keybind>
+    <keybind key="C-A-Right"><action name="Execute"><command>termos-dock snap right</command></action></keybind>
+    <keybind key="W-Up"><action name="Execute"><command>termos-dock snap up</command></action></keybind>
+    <keybind key="C-A-Up"><action name="Execute"><command>termos-dock snap up</command></action></keybind>
+    <keybind key="W-Down"><action name="Execute"><command>termos-dock snap down</command></action></keybind>
+    <keybind key="C-A-Down"><action name="Execute"><command>termos-dock snap down</command></action></keybind>
+    <!-- Super+1..4 (or Ctrl+Alt+1..4): workspaces -->
+    <keybind key="W-1"><action name="Execute"><command>termos-dock ws 1</command></action></keybind>
+    <keybind key="C-A-1"><action name="Execute"><command>termos-dock ws 1</command></action></keybind>
+    <keybind key="W-2"><action name="Execute"><command>termos-dock ws 2</command></action></keybind>
+    <keybind key="C-A-2"><action name="Execute"><command>termos-dock ws 2</command></action></keybind>
+    <keybind key="W-3"><action name="Execute"><command>termos-dock ws 3</command></action></keybind>
+    <keybind key="C-A-3"><action name="Execute"><command>termos-dock ws 3</command></action></keybind>
+    <keybind key="W-4"><action name="Execute"><command>termos-dock ws 4</command></action></keybind>
+    <keybind key="C-A-4"><action name="Execute"><command>termos-dock ws 4</command></action></keybind>
+    <!-- screenshots -->
+    <keybind key="Print"><action name="Execute"><command>termos-shot</command></action></keybind>
+    <keybind key="S-Print"><action name="Execute"><command>termos-shot region</command></action></keybind>
+    <keybind key="A-Print"><action name="Execute"><command>termos-shot window</command></action></keybind>
+    <!-- volume and brightness keys -->
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute"><command>sh -c "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ || amixer -q set Master 5%+; tmux -L termos refresh-client -S"</command></action></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute"><command>sh -c "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- || amixer -q set Master 5%-; tmux -L termos refresh-client -S"</command></action></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute"><command>sh -c "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle || amixer -q set Master toggle; tmux -L termos refresh-client -S"</command></action></keybind>
+    <keybind key="XF86MonBrightnessUp"><action name="Execute"><command>brightnessctl -q set +10%</command></action></keybind>
+    <keybind key="XF86MonBrightnessDown"><action name="Execute"><command>brightnessctl -q set 10%-</command></action></keybind>
     <keybind key="A-F4"><action name="Close"/></keybind>
     <keybind key="A-F9"><action name="Iconify"/></keybind>
     <keybind key="A-F10"><action name="ToggleMaximize"/></keybind>

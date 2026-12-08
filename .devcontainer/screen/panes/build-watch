@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# TermOS pane: build watcher. Runs your build again whenever a file in the project changes,
+# and shows the last lines of its output (green OK / red FAILED, plus a notification).
+# Set it up once:
+#   echo "$HOME/mygame"      > ~/.config/termos/build-dir
+#   echo "make -j4"          > ~/.config/termos/build-cmd     (godot, cargo build, npm run build ...)
+C="$HOME/.config/termos"
+G=$'\e[1;92m'; R=$'\e[1;91m'; D=$'\e[2m'; N=$'\e[0m'
+dir=$(cat "$C/build-dir" 2>/dev/null); cmd=$(cat "$C/build-cmd" 2>/dev/null)
+if [ -z "$dir" ] || [ -z "$cmd" ] || [ ! -d "$dir" ]; then
+  clear; sed -n '2,7p' "$0" | sed 's/^# \{0,1\}/  /'; sleep 30; exit 0
+fi
+cd "$dir" || exit 0
+last=""
+while :; do
+  clear; echo "  ${D}$(date +%H:%M:%S)  $cmd  in ${dir/#$HOME/~}${N}"
+  out=$(bash -c "$cmd" 2>&1); rc=$?
+  if [ $rc = 0 ]; then echo "  ${G}OK${N}"; st=ok; else echo "  ${R}FAILED ($rc)${N}"; st=fail; fi
+  echo "$out" | tail -n $(( $(tput lines) - 3 )) | cut -c1-"$(tput cols)"
+  [ "$st" != "$last" ] && [ -n "$last" ] && termos-notify "Build ${st/ok/fixed}" "${dir##*/}: $cmd" >/dev/null 2>&1
+  [ "$st" = fail ] && [ "$last" = "" ] && termos-notify "Build failed" "${dir##*/}: $cmd" >/dev/null 2>&1
+  last=$st
+  if command -v inotifywait >/dev/null; then
+    inotifywait -qq -r -e close_write,create,delete,move --exclude '/(\.git|build|target|node_modules|\.godot)/' "$dir"
+    sleep 0.5
+  else
+    sleep 5
+  fi
+done

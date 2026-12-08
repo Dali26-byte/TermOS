@@ -8,7 +8,7 @@ G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
 mkdir -p "$HOME/.config/termos"; touch "$HOME/.config/termos/welcomed"
 page() {
   clear; echo; sed 's/\${c1}//' /usr/local/share/termos/termos-logo.txt | sed "s/^/   $G/;s/$/$N/"
-  echo; echo "   ${G}$1${N}   ${D}($2 of 5)${N}"; echo
+  echo; echo "   ${G}$1${N}   ${D}($2 of 6)${N}"; echo
   cat | sed 's/^/   /'
   echo; read -rsn1 -p "   ${D}any key: next    q: skip the tour${N}" k </dev/tty; [ "$k" = q ] && exit 0
 }
@@ -37,7 +37,14 @@ ${G}wifi${N}            pick a network and type its password
 ${G}lock${N} or ${G}Alt+L${N}   lock the screen
 After 5 minutes idle the screensaver starts; after 10 the screen locks.
 EOT
-page "Keeping TermOS" 5 <<EOT
+page "New in 1.4" 5 <<EOT
+${G}Alt+Space${N}       search apps, commands, layouts and files in one place
+${G}Alt+S${N}           quick settings          ${G}store${N}   install more apps
+${G}Super+1..4${N}      workspaces              ${G}Super+arrows${N}   move an app between panes
+${G}layout coding${N}   a ready-made workspace  ${G}layout save NAME${N}  save your own
+${G}PrtSc${N}           screenshot              right-click a pane for everything else
+EOT
+page "Keeping TermOS" 6 <<EOT
 ${G}save-setup${N}      on a live USB: keep your files and settings after a reboot
 ${G}install-termos${N}  put TermOS on this computer's disk
 ${G}update-termos${N}   get the newest TermOS

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# TermOS app store: browse picks by category, search every Debian package, or get
+# Flatpak apps from Flathub; installed apps can be removed from here too.  store
+G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
+LIST=/usr/local/share/termos/store-apps.txt
+[ -f "$LIST" ] || LIST="$(dirname "$0")/termos-store-apps.txt"
+inst() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "ok installed"; }
+pick() { fzf --ansi --reverse --no-info --prompt="$1 > " "${@:2}"; }
+apt_install() {
+  echo; echo "  ${G}Installing $*${N} (your password may be asked)"; echo
+  if sudo apt-get install -y "$@" || { sudo apt-get update && sudo apt-get install -y "$@"; }; then
+    termos-notify "Installed" "$*" low >/dev/null 2>&1; echo; echo "  Done. Find it with  open  or Alt+Space."
+  else echo; echo "  Could not install $*."; fi
+  read -rsn1 -p "  ${D}any key${N}"
+}
+apt_remove() {
+  read -rp "  Remove $1? [y/N] " a; [[ $a == [yY]* ]] || return
+  sudo apt-get remove -y "$1" && termos-notify "Removed" "$1" low >/dev/null 2>&1
+  read -rsn1 -p "  ${D}any key${N}"
+}
+details() { apt-cache show "$1" 2>/dev/null | awk '/^(Package|Version|Installed-Size|Description|Homepage):/' | head -8; }
+export -f details
+category() {
+  local sel
+  sel=$(grep -v '^#' "$LIST" | awk -F'|' -v c="$1" '$1==c' | while IFS='|' read -r _ p d; do
+          if inst "$p"; then s="${G}installed${N}"; else s="         "; fi
+          printf '%s\t%-22s %s  %s\n' "$p" "$p" "$s" "$d"
+        done | pick "$1" --delimiter=$'\t' --with-nth=2 --preview='bash -c "details {1}"' --preview-window=down,6 | cut -f1)
+  [ -z "$sel" ] && return
+  if inst "$sel"; then apt_remove "$sel"; else apt_install "$sel"; fi
+}
+search_all() {
+  local q sel
+  read -rp "  Search Debian packages for: " q; [ -z "$q" ] && return
+  sel=$(apt-cache search -- "$q" 2>/dev/null | head -300 | sed 's/ - /\t/' |
+        pick "$q" --delimiter=$'\t' --preview='bash -c "details {1}"' --preview-window=down,6 | cut -f1)
+  [ -z "$sel" ] && return
+  if inst "$sel"; then apt_remove "$sel"; else apt_install "$sel"; fi
+}
+flathub() {
+  if ! command -v flatpak >/dev/null; then
+    read -rp "  Flatpak is not installed. Install it now? [Y/n] " a; [[ $a == [nN]* ]] && return
+    sudo apt-get install -y flatpak || { read -rsn1 -p "  could not install flatpak"; return; }
+  fi
+  flatpak remotes 2>/dev/null | grep -q flathub || flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  echo "  Loading Flathub (needs internet)..."
+  local sel
+  sel=$(flatpak remote-ls --user flathub --app --columns=application,name,description 2>/dev/null ||
+        flatpak remote-ls flathub --app --columns=application,name,description 2>/dev/null)
+  sel=$(printf '%s\n' "$sel" | awk -F'\t' '{printf "%s\t%-30s %s\n", $1, $2, $3}' | pick flathub --delimiter=$'\t' --with-nth=2 | cut -f1)
+  [ -z "$sel" ] && return
+  echo; flatpak install --user -y flathub "$sel" && termos-notify "Installed" "$sel" low >/dev/null 2>&1
+  read -rsn1 -p "  ${D}any key${N}"
+}
+installed() {
+  local sel
+  sel=$(grep -v '^#' "$LIST" | cut -d'|' -f2 | while read -r p; do inst "$p" && echo "$p"; done
+        command -v flatpak >/dev/null && flatpak list --app --columns=application 2>/dev/null | sed 's/^/flatpak:/')
+  [ -z "$sel" ] && { echo "  Nothing from the store is installed yet."; sleep 1.5; return; }
+  sel=$(pick "remove" <<<"$sel"); [ -z "$sel" ] && return
+  if [[ $sel == flatpak:* ]]; then flatpak uninstall -y "${sel#flatpak:}"; read -rsn1 -p "  ${D}any key${N}"
+  else apt_remove "$sel"; fi
+}
+while :; do
+  clear
+  echo; echo "  ${G}TermOS app store${N}   ${D}Enter: open   Esc: back${N}"; echo
+  cats=$(grep -v '^#' "$LIST" | cut -d'|' -f1 | awk '!s[$0]++')
+  c=$(printf '%s\n' $cats "Search all Debian apps" "Flathub apps" "Installed (remove)" "Quit" | pick store --height=16)
+  case "$c" in
+    ""|Quit) exit 0 ;;
+    "Search all"*) search_all ;;
+    Flathub*) flathub ;;
+    Installed*) installed ;;
+    *) category "$c" ;;
+  esac
+done

@@ -10,6 +10,12 @@
   termos-dock list              docked apps
   termos-dock free              undock an app you pick (status bar right-click, `dock`)
   termos-dock hold NAME         what a pane shows behind its app
+  termos-dock menu PANE         the right-click pane menu (an openbox menu, on top of every app)
+  termos-dock snap DIR          move the app in front to the pane left/right/up/down (Super+arrows)
+  termos-dock ws N              go to workspace N (made on first use)
+  termos-dock set PANE WHAT     change what a pane shows: clock, fire, graph, a plugin ...
+  termos-dock layout save NAME | load NAME | list | rm NAME   saved workspaces
+  termos-dock geom PANE         the pane's place on screen (WxH+X+Y), for screenshots
 """
 import os, shlex, signal, subprocess, sys, time
 
@@ -38,18 +44,39 @@ def unsetp(pane, name):
 
 
 FMT = "#{session_attached}\t#{pane_id}\t#{pane_left}\t#{pane_top}\t#{pane_width}\t#{pane_height}\t" \
-      "#{window_zoomed_flag}\t#{pane_active}\t#{@dock_win}\t#{@dock_name}"
+      "#{window_zoomed_flag}\t#{pane_active}\t#{@dock_win}\t#{@dock_name}\t#{window_active}\t#{window_id}"
 
 
 def panes():
     out = []
     for line in tm("list-panes", "-a", "-F", FMT).splitlines():
         f = line.split("\t")
-        if len(f) < 10 or f[0] in ("", "0"):
+        if len(f) < 12 or f[0] in ("", "0"):
             continue
         out.append({"id": f[1], "x": int(f[2]), "y": int(f[3]), "w": int(f[4]), "h": int(f[5]),
-                    "zoomed": f[6] == "1", "active": f[7] == "1", "win": f[8], "name": f[9]})
+                    "zoomed": f[6] == "1", "active": f[7] == "1", "win": f[8], "name": f[9],
+                    "cur": f[10] == "1", "wid": f[11]})
     return out
+
+
+def panes_of(sess=""):
+    """Every pane with an app in it, of one session or all (attached or not)."""
+    out = []
+    args = ["list-panes", "-s", "-t", sess] if sess else ["list-panes", "-a"]
+    for line in tm(*(args + ["-F", "#{pane_id}\t#{@dock_win}"])).splitlines():
+        f = line.split("\t")
+        if len(f) == 2:
+            out.append({"id": f[0], "win": f[1]})
+    return out
+
+
+def here():
+    """Panes of the workspace on screen now."""
+    return [p for p in panes() if p["cur"]]
+
+
+def visible(p):
+    return p["cur"] and (not p["zoomed"] or p["active"])
 
 
 def client_size():
@@ -378,7 +405,13 @@ def dock(pid, wid):
     if g:
         put(pid, w, g)
     wm("-ia", wid)
+    sound("dock")
     return True
+
+
+def sound(n):
+    subprocess.Popen(["termos-sound", n], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
 
 
 def apps():
@@ -500,6 +533,12 @@ def panemenu():
         for app, n in desktop_apps():
             item(n[:50], "termos-dock open %s %s" % (pid, shlex.quote(app)))
         o.append('</menu>')
+        o.append('<menu id="termos-show" label="Show in this pane">')
+        for k, (lab, _, _) in pane_programs().items():
+            item(lab, "termos-dock set %s %s" % (pid, shlex.quote(k)))
+        o.append('<separator/>')
+        item("Add your own...", "termos-dock float 'termos-help plugins; read -n1 -s -p \"  press any key\"'")
+        o.append('</menu>')
         if p["win"]:
             o.append('<separator/>')
             item("Give back the animation", "termos-dock undock %s" % pid)
@@ -510,19 +549,33 @@ def panemenu():
             item("%s  (in %s)" % ((q["name"] or q["win"])[:40], pane_label(q)), "termos-dock undock %s" % q["id"])
         o.append('</menu>')
     o.append('<separator/>')
+    o.append('<menu id="termos-layouts" label="Layouts">')
+    for k in layout_names():
+        item("Open " + k, "termos-dock float 'termos-dock layout load %s; sleep 1.5' 60x10 'Opening layout'" % shlex.quote(k))
+    o.append('<separator/>')
+    item("Save this screen as a layout...", "termos-dock float 'termos-layout-save' 60x8 'Save layout'")
+    o.append('</menu><menu id="termos-ws" label="Workspaces">')
+    for n in range(1, 5):
+        item("Workspace %d   (Super+%d)" % (n, n), "termos-dock ws %d" % n)
+    o.append('</menu>')
     if p:
         item("Zoom / unzoom this pane", "tmux -L termos resize-pane -Z -t %s" % p["id"])
+    item("Screenshot of this pane", "termos-shot pane %s" % (p["id"] if p else ""))
+    item("Quick settings   (Alt+S)", "termos-settings --float")
     item("Lock the screen", "termos-lock")
     o.append('</openbox_pipe_menu>')
     print("\n".join(o))
 
 
-def floating(cmd):
-    """Run a terminal command in a small window on top of everything (help, pickers)."""
-    subprocess.Popen(["xfce4-terminal", "--disable-server", "--role=termos-float", "--title=TermOS help",
-                      "--hide-menubar", "--hide-toolbar", "--hide-scrollbar", "--geometry=78x32",
+def floating(cmd, geo="78x32", title="TermOS"):
+    """Run a terminal command in a small window on top of everything (help, settings, palette)."""
+    env = dict(os.environ)
+    env.pop("TMUX", None)
+    env.pop("TMUX_PANE", None)
+    subprocess.Popen(["xfce4-terminal", "--disable-server", "--role=termos-float", "--title=" + title,
+                      "--hide-menubar", "--hide-toolbar", "--hide-scrollbar", "--geometry=" + geo,
                       "-x", "bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+                     start_new_session=True, env=env)
 
 
 def free():
@@ -577,7 +630,6 @@ class Watch:
         if not g:
             return
         live = set(clients())
-        zoomed = any(p["zoomed"] for p in ps)
         docked = {}
         for p in ps:
             if not p["win"]:
@@ -590,8 +642,7 @@ class Watch:
             docked[wid] = p
             w = W(wid)
             st = states(w)
-            visible = not zoomed or p["active"]
-            if not visible:
+            if not visible(p):
                 if ST_HIDDEN not in st:
                     iconify(w)
                     self.hidden_by_us.add(wid)
@@ -664,7 +715,7 @@ class Watch:
         if self.drag is not None:
             under = None
             for p in ps:
-                if p["zoomed"] and not p["active"]:
+                if not visible(p):
                     continue
                 x, y, w_, h_ = rect(p, g)
                 if x <= ptr.root_x < x + w_ and y <= ptr.root_y < y + h_:
@@ -693,7 +744,7 @@ class Watch:
 
 LABELS = [("termos-clock", "Clock"), ("tty-clock", "Clock"), ("asciiquarium", "Aquarium"),
           ("aafire", "Fire"), ("cmatrix", "Matrix"), ("pipes", "Pipes"), ("cbonsai", "Bonsai"),
-          ("termos-dex", "Dex"), ("bash -i", "Terminal")]
+          ("termos-dex", "Dex"), ("termos-sysgraph", "System graph"), ("bash -i", "Terminal")]
 
 
 def pane_label(p):
@@ -701,6 +752,9 @@ def pane_label(p):
     for key, lab in LABELS:
         if key in cmd:
             return lab
+    for k, path in plugins().items():
+        if path in cmd:
+            return k.replace("-", " ").capitalize()
     return "Pane " + p["id"].lstrip("%")
 
 
@@ -714,7 +768,7 @@ def to_pane(target):
     wid = active_window()
     if not wid:
         return False
-    for p in panes():
+    for p in here():
         if target in (p["id"], pane_label(p)):
             return dock(p["id"], wid)
     return False
@@ -726,7 +780,7 @@ def obmenu():
     wid = active_window()
     out = ['<openbox_pipe_menu>', '<separator label="Put this app in..."/>']
     seen = set()
-    for p in panes():
+    for p in here():
         lab = pane_label(p)
         key = lab if lab not in seen else p["id"]
         seen.add(lab)
@@ -741,6 +795,277 @@ def obmenu():
                        '<command>termos-dock undock %s</command></action></item>' % p["id"])
     out.append('</openbox_pipe_menu>')
     print("\n".join(out))
+
+
+# ---------------- what a pane can show ----------------
+THEMES = {"blue": ("blue", "#5ab4ff"), "amber": ("yellow", "#ffb000"), "purple": ("magenta", "#c792ea"),
+          "pink": ("magenta", "#ff79c6"), "red": ("red", "#ff5f6d"), "cyan": ("cyan", "#4fd6be"),
+          "white": ("white", "#ffffff"), "green": ("green", "#5affaf")}
+PLUGIN_DIRS = ("/usr/local/share/termos/panes", os.path.expanduser("~/.config/termos/panes"))
+
+
+def theme():
+    try:
+        t = open(os.path.expanduser("~/.config/termos/theme")).read().strip()
+    except OSError:
+        t = "green"
+    return THEMES.get(t, THEMES["green"])
+
+
+def loop(cmd):
+    return 'while :; do %s 2>>"$HOME/.cache/termos/panes.log"; sleep 1; done' % cmd
+
+
+def plugins():
+    """Plugin panes: any program in ~/.config/termos/panes (yours win over the built-in ones)."""
+    found = {}
+    for d in PLUGIN_DIRS:
+        try:
+            for f in sorted(os.listdir(d)):
+                path = os.path.join(d, f)
+                if os.path.isfile(path) and os.access(path, os.X_OK) and not f.startswith("."):
+                    found[os.path.splitext(f)[0]] = path
+        except OSError:
+            pass
+    return found
+
+
+def pane_programs():
+    """key -> (label, command, tinted)."""
+    mc, _ = theme()
+    progs = {
+        "terminal": ("Terminal", "while :; do bash -i; done", False),
+        "clock": ("Clock", loop("termos-clock"), False),
+        "graph": ("System graph", loop("termos-sysgraph"), False),
+        "aquarium": ("Aquarium", loop("TERM=xterm-mono asciiquarium"), True),
+        "matrix": ("Matrix rain", loop("cmatrix -b -u 6 -C %s" % mc), False),
+        "fire": ("Fire", loop("TERM=xterm-mono aafire -driver curses"), True),
+        "bonsai": ("Bonsai", loop("cbonsai -l -i -t 0.03 -w 5"), False),
+        "pipes": ("Pipes", loop("pipes.sh -p 3 -f 25 -r 3000 -R"), False),
+    }
+    for k, path in plugins().items():
+        progs[k] = (k.replace("-", " ").replace("_", " ").capitalize(), loop(shlex.quote(path)), False)
+    return progs
+
+
+def set_pane(pid, key):
+    progs = pane_programs()
+    if key not in progs or not find_pane(pid):
+        return False
+    _, cmd, tint = progs[key]
+    if popt(pid, "@dock_win"):                       # an app covers it: change what is behind
+        setp(pid, "@dock_orig", cmd)
+        if popt(pid, "@dock_held") != "1" and "bash -i" not in cmd:
+            setp(pid, "@dock_held", "1")
+            tm("respawn-pane", "-k", "-t", pid, "%s %s" % (HOLD, shlex.quote(popt(pid, "@dock_name") or "app")))
+    else:
+        tm("respawn-pane", "-k", "-t", pid, cmd)
+    _, acc = theme()
+    if tint:
+        setp(pid, "@tint", "1")
+        tm("set", "-p", "-t", pid, "window-style", "fg=" + acc)
+        tm("set", "-p", "-t", pid, "window-active-style", "fg=" + acc)
+    else:
+        for o in ("@tint", "window-style", "window-active-style"):
+            unsetp(pid, o)
+    return True
+
+
+# ---------------- snap: Super+arrows ----------------
+def neighbour(p, d, ps):
+    """The pane next to p in direction d, the one that overlaps it most."""
+    best, score = None, None
+    for q in ps:
+        if q["id"] == p["id"]:
+            continue
+        if d == "left" and q["x"] + q["w"] < p["x"]:
+            gap, ov = p["x"] - (q["x"] + q["w"]), min(p["y"] + p["h"], q["y"] + q["h"]) - max(p["y"], q["y"])
+        elif d == "right" and q["x"] > p["x"] + p["w"]:
+            gap, ov = q["x"] - (p["x"] + p["w"]), min(p["y"] + p["h"], q["y"] + q["h"]) - max(p["y"], q["y"])
+        elif d == "up" and q["y"] + q["h"] < p["y"]:
+            gap, ov = p["y"] - (q["y"] + q["h"]), min(p["x"] + p["w"], q["x"] + q["w"]) - max(p["x"], q["x"])
+        elif d == "down" and q["y"] > p["y"] + p["h"]:
+            gap, ov = q["y"] - (p["y"] + p["h"]), min(p["x"] + p["w"], q["x"] + q["w"]) - max(p["x"], q["x"])
+        else:
+            continue
+        if ov <= 0:
+            continue
+        sc = (gap, -ov)
+        if score is None or sc < score:
+            best, score = q, sc
+    return best
+
+
+def snap(d):
+    wid = active_window()
+    if not wid or is_term(W(wid)):
+        return False
+    ps = here()
+    if not ps:
+        return False
+    cur = next((p for p in ps if p["win"] == wid), None)
+    if cur:
+        q = neighbour(cur, d, ps)
+        if not q:
+            return False
+        other = q["win"]
+        dock(q["id"], wid)
+        if other and exists(other):              # swap: the app that was there takes our old pane
+            dock(cur["id"], other)
+            wm("-ia", wid)
+        return True
+    # a floating app: into the pane at that edge of the screen
+    key = {"left": lambda p: (p["x"], p["y"]), "right": lambda p: (-(p["x"] + p["w"]), p["y"]),
+           "up": lambda p: (p["y"], p["x"]), "down": lambda p: (-(p["y"] + p["h"]), p["x"])}[d]
+    return dock(min(ps, key=key)["id"], wid)
+
+
+# ---------------- workspaces ----------------
+def session():
+    return tm("display", "-p", "#{client_session}") or tm("list-clients", "-F", "#{session_name}").split("\n")[0]
+
+
+def ws(n):
+    sess = session()
+    if not sess:
+        return False
+    have = tm("list-windows", "-t", sess, "-F", "#{window_index}").split()
+    if str(n) not in have:
+        tm("new-window", "-d", "-t", "%s:%s" % (sess, n), "-n", str(n), pane_programs()["terminal"][1])
+    tm("select-window", "-t", "%s:%s" % (sess, n))
+    return True
+
+
+# ---------------- saved layouts ----------------
+LAYOUT_DIRS = (os.path.expanduser("~/.config/termos/layouts"), "/usr/local/share/termos/layouts")
+
+
+def app_cmd(wid):
+    """The command line that started window wid, from its process."""
+    try:
+        pr = W(wid).get_full_property(A("_NET_WM_PID"), Xatom.CARDINAL)
+        pid = pr.value[0]
+        args = open("/proc/%d/cmdline" % pid, "rb").read().split(b"\0")
+        return [a.decode("utf-8", "replace") for a in args if a]
+    except Exception:
+        return []
+
+
+def layout_save(nm):
+    import json
+    ps = here()
+    if not ps:
+        print("No TermOS screen to save.")
+        return False
+    win = ps[0]["wid"]
+    out = {"name": nm, "layout": tm("display", "-p", "-t", win, "#{window_layout}"), "panes": []}
+    for p in sorted(ps, key=lambda p: int(tm("display", "-p", "-t", p["id"], "#{pane_index}") or 0)):
+        cmd = popt(p["id"], "@dock_orig") or start_command(p["id"])
+        if cmd.startswith(HOLD):
+            cmd = pane_programs()["terminal"][1]
+        e = {"cmd": cmd, "tint": popt(p["id"], "@tint") == "1", "active": p["active"]}
+        if p["win"] and exists(p["win"]):
+            e["app"] = app_cmd(p["win"])
+            e["title"] = p["name"]
+        out["panes"].append(e)
+    d = LAYOUT_DIRS[0]
+    os.makedirs(d, exist_ok=True)
+    json.dump(out, open(os.path.join(d, nm + ".json"), "w"), indent=1)
+    apps_n = sum(1 for e in out["panes"] if e.get("app"))
+    print("Saved layout '%s': %d panes, %d apps." % (nm, len(out["panes"]), apps_n))
+    return True
+
+
+def layout_names():
+    seen = {}
+    for d in reversed(LAYOUT_DIRS):
+        try:
+            for f in sorted(os.listdir(d)):
+                if f.endswith(".json"):
+                    seen[f[:-5]] = os.path.join(d, f)
+        except OSError:
+            pass
+    return seen
+
+
+def launch_cmd(argv, pid):
+    """Start argv and dock its first window into pane pid (20 s at most)."""
+    if not argv:
+        return False
+    before = set(clients())
+    try:
+        subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return False
+    for _ in range(100):
+        time.sleep(0.2)
+        new = [c for c in clients() if c not in before and name(W(c))]
+        if new:
+            time.sleep(0.4)
+            return dock(pid, hexid(new[0]))
+    return False
+
+
+def layout_load(nm):
+    import json
+    f = layout_names().get(nm)
+    if not f:
+        print("No layout called '%s'. Saved: %s" % (nm, " ".join(layout_names()) or "none"))
+        return False
+    spec = json.load(open(f))
+    sess = session()
+    if not sess:
+        print("The TermOS screen is not running.")
+        return False
+    have = set(tm("list-windows", "-t", sess, "-F", "#{window_index}").split())
+    idx = next(str(i) for i in range(1, 100) if str(i) not in have)
+    pl = spec["panes"] or [{"cmd": pane_programs()["terminal"][1]}]
+    first = tm("new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "%s:%s" % (sess, idx), "-n", nm, pl[0]["cmd"])
+    ids = [first]
+    for e in pl[1:]:
+        ids.append(tm("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", ids[-1], e["cmd"]) or "")
+        if not ids[-1]:                            # no room: even it out and try once more
+            tm("select-layout", "-t", first, "tiled")
+            ids[-1] = tm("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", ids[-2], e["cmd"]) or ""
+    ids = [i for i in ids if i]
+    if spec.get("layout") and tm("select-layout", "-t", first, spec["layout"], check=True) is None:
+        tm("select-layout", "-t", first, "tiled")
+    _, acc = theme()
+    for i, e in zip(ids, pl):
+        if e.get("tint"):
+            setp(i, "@tint", "1")
+            tm("set", "-p", "-t", i, "window-style", "fg=" + acc)
+            tm("set", "-p", "-t", i, "window-active-style", "fg=" + acc)
+    tm("select-window", "-t", "%s:%s" % (sess, idx))
+    act = next((i for i, e in zip(ids, pl) if e.get("active")), ids[0])
+    tm("select-pane", "-t", act)
+    time.sleep(0.5)
+    for i, e in zip(ids, pl):
+        if e.get("app"):
+            print("  opening %s ..." % (e.get("title") or e["app"][0]))
+            launch_cmd(e["app"], i)
+    print("Layout '%s' is on workspace %s." % (nm, idx))
+    return True
+
+
+def layout_rm(nm):
+    f = os.path.join(LAYOUT_DIRS[0], nm + ".json")
+    if os.path.exists(f):
+        os.remove(f)
+        print("Removed layout '%s'." % nm)
+        return True
+    print("No saved layout called '%s'%s." % (nm, " (built-in layouts can't be removed)" if nm in layout_names() else ""))
+    return False
+
+
+def pane_geom(pid):
+    p = find_pane(pid) if pid else next((q for q in here() if q["active"]), None)
+    g = grid()
+    if not p or not g:
+        return ""
+    x, y, w, h = rect(p, g)
+    return "%dx%d+%d+%d" % (w, h, x, y)
+
 
 
 def main():
@@ -764,8 +1089,33 @@ def main():
         panemenu()
     elif cmd == "open" and len(a) == 3:
         open_in(a[1], a[2])
-    elif cmd == "float" and len(a) == 2:
-        floating(a[1])
+    elif cmd == "float" and len(a) >= 2:
+        floating(*a[1:4])
+    elif cmd == "snap" and len(a) == 2:
+        sys.exit(0 if snap(a[1]) else 1)
+    elif cmd == "ws" and len(a) == 2:
+        sys.exit(0 if ws(a[1]) else 1)
+    elif cmd == "set" and len(a) == 3:
+        sys.exit(0 if set_pane(a[1], a[2]) else 1)
+    elif cmd == "panes":
+        for k, v in pane_programs().items():
+            print("%-12s %s" % (k, v[0]))
+    elif cmd == "geom":
+        print(pane_geom(a[1] if len(a) > 1 else ""))
+    elif cmd == "layout" and len(a) >= 2:
+        if a[1] == "save" and len(a) == 3:
+            sys.exit(0 if layout_save(a[2]) else 1)
+        elif a[1] == "load" and len(a) == 3:
+            sys.exit(0 if layout_load(a[2]) else 1)
+        elif a[1] == "rm" and len(a) == 3:
+            sys.exit(0 if layout_rm(a[2]) else 1)
+        elif a[1] == "list":
+            for k, f in layout_names().items():
+                print("%-14s %s" % (k, "yours" if f.startswith(LAYOUT_DIRS[0]) else "built-in"))
+    elif cmd == "release-all":
+        for p in panes_of(a[1] if len(a) > 1 else ""):
+            if p["win"]:
+                release(p["id"])
     elif cmd == "obmenu":
         obmenu()
     elif cmd == "free":

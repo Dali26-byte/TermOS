@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# TermOS command palette (Alt+Space): one search over apps, TermOS commands,
+# settings, layouts, workspaces and your files. Type, then Enter.
+if [ "${1:-}" = --float ]; then exec termos-dock float "termos-palette" 80x24 "TermOS palette"; fi
+G=$'\e[92m'; D=$'\e[2m'; N=$'\e[0m'
+entries() {
+  # apps
+  for f in /usr/share/applications/*.desktop /usr/local/share/applications/*.desktop "$HOME"/.local/share/applications/*.desktop; do
+    [ -f "$f" ] || continue
+    grep -q '^NoDisplay=true' "$f" && continue
+    n=$(grep -m1 '^Name=' "$f" | cut -d= -f2-); [ -n "$n" ] || continue
+    printf 'app:%s\t%sapp%s       %s\n' "$(basename "$f" .desktop)" "$G" "$N" "$n"
+  done | sort -t$'\t' -k2 -u
+  # TermOS commands
+  while IFS='|' read -r c d; do printf 'cmd:%s\t%scommand%s   %-16s %s%s%s\n' "$c" "$G" "$N" "$c" "$D" "$d" "$N"; done <<'EOT'
+theme|change colours
+clock|change the clock style
+layout|switch the screen layout
+settings|quick settings: volume, Wi-Fi, Bluetooth ...
+store|find and install apps
+files|file manager
+music|music player
+games|terminal games
+wifi|connect to Wi-Fi
+notes|notifications so far
+shot|screenshot of the whole screen
+shot region|screenshot of a box you drag
+sounds on|turn TermOS sounds on
+sounds off|turn TermOS sounds off
+lock|lock the screen
+saver|screensaver now
+wallpaper on|faint wallpaper behind the terminal
+wallpaper off|no wallpaper
+update-termos|get updates
+save-setup|keep files and settings on the USB
+install-termos|install TermOS to disk
+restart-termos|rebuild the screen
+help-termos|every command and key
+win|switch to an open app
+EOT
+  for i in 1 2 3 4; do printf 'ws:%s\t%sworkspace%s Workspace %s\n' "$i" "$G" "$N" "$i"; done
+  termos-dock layout list 2>/dev/null | while read -r l k; do printf 'layout:%s\t%slayout%s    %s %s(%s)%s\n' "$l" "$G" "$N" "$l" "$D" "$k" "$N"; done
+  printf 'layout:classic\t%slayout%s    classic %s(animations)%s\nlayout:dex\t%slayout%s    dex %s(sci-fi panels)%s\n' "$G" "$N" "$D" "$N" "$G" "$N" "$D" "$N"
+  # files: your home, 4 folders deep, hidden ones left out
+  find "$HOME" -maxdepth 4 \( -name '.*' -prune \) -o -type f -print 2>/dev/null | head -4000 |
+    while read -r f; do printf 'file:%s\t%sfile%s      %s\n' "$f" "$G" "$N" "${f/#$HOME/~}"; done
+}
+sel=$(entries | fzf --ansi --reverse --no-info --delimiter=$'\t' --with-nth=2 --prompt='  > ' \
+  --header=$'  apps, commands, settings, layouts, files' | cut -f1)
+[ -z "$sel" ] && exit 0
+kind=${sel%%:*}; val=${sel#*:}
+case "$kind" in
+  app) setsid -f gtk-launch "$val" >/dev/null 2>&1; sleep 0.3 ;;
+  ws) termos-dock ws "$val" ;;
+  file) if command -v xdg-open >/dev/null; then setsid -f xdg-open "$val" >/dev/null 2>&1; else setsid -f gio open "$val" >/dev/null 2>&1; fi; sleep 0.3 ;;
+  layout|cmd)
+    [ "$kind" = layout ] && val="layout $val"
+    case "$val" in
+      lock|saver|restart-termos|"wallpaper "*|"sounds "*|"shot"*|"layout "*|win|settings|store|files|music|games|wifi)
+        source /usr/local/share/termos/bashrc-block 2>/dev/null
+        case "$val" in settings|store|files|music|games|wifi|win) clear ;; esac
+        eval "$val"; sleep 0.8 ;;
+      *) source /usr/local/share/termos/bashrc-block 2>/dev/null; clear; eval "$val"
+         echo; read -rsn1 -p "  ${D}any key to close${N}" ;;
+    esac ;;
+esac

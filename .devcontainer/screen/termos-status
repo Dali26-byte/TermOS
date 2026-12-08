@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TermOS status bar (tmux): battery, Wi-Fi, volume, RAM, date and time.
+# TermOS status bar (tmux): battery, Wi-Fi, volume, RAM, unread notifications, date and time.
 # Parts with nothing to show (no battery, no Wi-Fi card) are left out.
 out=()
 for b in /sys/class/power_supply/BAT*; do
@@ -23,5 +23,8 @@ elif command -v amixer >/dev/null; then
   v=$(amixer get Master 2>/dev/null | grep -o '[0-9]*%' | head -1); [ -n "$v" ] && out+=("VOL $v")
 fi
 out+=("RAM $(free -m | awk '/^Mem:/{printf "%.1f/%.1fG", $3/1024, $2/1024}')")
+n=$(termos-notify --count 2>/dev/null)
+if [ "$(dunstctl is-paused 2>/dev/null)" = true ]; then out+=("DND${n:+ $n}")
+elif [ -n "$n" ]; then out+=("BELL $n"); fi
 out+=("$(date '+%a %d %b  %H:%M')")
 printf ' %s ' "${out[0]}"; for x in "${out[@]:1}"; do printf '| %s ' "$x"; done

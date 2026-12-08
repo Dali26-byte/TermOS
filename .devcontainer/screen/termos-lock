@@ -5,6 +5,7 @@ if ! { command -v i3lock-color || command -v i3lock; } >/dev/null || [ -n "${COD
   exit 0
 fi
 pgrep -u "$USER" -x "i3lock|i3lock-color" >/dev/null && exit 0
+termos-sound lock
 TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
 # background, accent, and the colour for "wrong password"
 case "$TH" in
@@ -31,7 +32,7 @@ IMGARG=(); [ -n "$IMG" ] && IMGARG=(-i "$IMG")
 if command -v i3lock-color >/dev/null; then
   # A small ring under the logo and its text, words in the terminal font
   F="JetBrains Mono"
-  exec i3lock-color -n -e -f "${IMGARG[@]}" -c "$B" \
+  i3lock-color -n -e -f "${IMGARG[@]}" -c "$B" \
     --centered --indicator --radius 18 --ring-width 3 --ind-pos "w/2:h/2+h/11" \
     --inside-color 00000000 --insidever-color 00000000 --insidewrong-color 00000000 \
     --ring-color "${A}55" --ringver-color "${A}ff" --ringwrong-color "${R}ff" \
@@ -41,6 +42,8 @@ if command -v i3lock-color >/dev/null; then
     --verif-font "$F" --wrong-font "$F" --layout-font "$F" \
     --verif-size 14 --wrong-size 14 --modif-size 12 \
     --verif-color "${A}ff" --wrong-color "${R}ff" --modif-color "${A}ff" \
-    --verif-pos "ix:iy+40" --wrong-pos "ix:iy+40" --modif-pos "ix:iy+60" --pass-media-keys
+    --verif-pos "ix:iy+40" --wrong-pos "ix:iy+40" --modif-pos "ix:iy+60" --pass-media-keys \
+    && termos-sound unlock
+  exit 0
 fi
-exec i3lock -n -e -f "${IMGARG[@]}" -c "$B"
+i3lock -n -e -f "${IMGARG[@]}" -c "$B" && termos-sound unlock

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# TermOS sounds: subtle clicks and chimes for start-up, lock, docking and notifications.
+#   termos-sound NAME        play one (startup lock unlock dock notify), if sounds are on
+#   termos-sound on | off    turn them all on or off   (also: sounds on / sounds off)
+#   termos-sound status
+CONF="$HOME/.config/termos/sounds"
+case "${1:-}" in
+  on)  mkdir -p "${CONF%/*}"; echo on > "$CONF"; echo "Sounds on."; exec "$0" notify ;;
+  off) mkdir -p "${CONF%/*}"; echo off > "$CONF"; echo "Sounds off." ;;
+  status|"") echo "Sounds are $(cat "$CONF" 2>/dev/null || echo on)." ;;
+  *)
+    [ "$(cat "$CONF" 2>/dev/null || echo on)" = off ] && exit 0
+    f="$HOME/.config/termos/sounds.d/$1.wav"; [ -f "$f" ] || f="/usr/local/share/termos/sounds/$1.wav"
+    [ -f "$f" ] || exit 0
+    if command -v pw-play >/dev/null; then pw-play --volume 0.6 "$f" 2>/dev/null && exit 0; fi
+    command -v paplay >/dev/null && paplay "$f" 2>/dev/null && exit 0
+    command -v aplay >/dev/null && aplay -q "$f" 2>/dev/null
+    ;;
+esac
+exit 0
