@@ -125,6 +125,8 @@ theme() {
     esac
     if grep -q "^$k=" "$rc"; then sed -i "s|^$k=.*|$k=$val|" "$rc"; else echo "$k=$val" >> "$rc"; fi
   done
+  # Bold text keeps the pane's colour (so the fire is all one colour)
+  if grep -q "^ColorBoldUseDefault=" "$rc"; then sed -i "s|^ColorBoldUseDefault=.*|ColorBoldUseDefault=TRUE|" "$rc"; else echo "ColorBoldUseDefault=TRUE" >> "$rc"; fi
   printf 'set -g pane-border-style "fg=%s"\nset -g pane-active-border-style "fg=%s"\nset -g status-style "bg=%s,fg=%s"\nset -g status-left " #[bold,fg=%s]TermOS#[default]  Alt+H help "\nset -g status-right "#[fg=%s]#(termos-status)"\n' \
     "$border" "$acc" "$sel" "$fg" "$acc" "$acc" > "$HOME/.config/termos/tmux-theme.conf"
   tmux -L termos source-file "$HOME/.config/termos/tmux-theme.conf" 2>/dev/null
