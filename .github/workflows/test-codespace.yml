@@ -45,6 +45,9 @@ jobs:
           apt-get install -y --no-install-recommends x11-apps imagemagick xdotool x11-utils
           mkdir -p docs
           shot() { sudo -u vscode -H env DISPLAY=:1 xwd -root -silent | convert xwd:- "docs/$1.png"; }
+          sudo -u vscode -H env DISPLAY=:1 wmctrl -l || true
+          ls -la /home/vscode/.config/termos/ || true
+          cat /home/vscode/.cache/termos/session.log || true
           shot screenshot-welcome
           sudo -u vscode -H env DISPLAY=:1 xdotool key q
           sleep 3
