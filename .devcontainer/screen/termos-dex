@@ -17,6 +17,103 @@ SEG = {"0": ["╭─╮", "│ │", "╰─╯"], "1": ["  ╷", "  │", "  �
        "9": ["╭─╮", "╰─┤", "╶─╯"], ":": [" ", "·", "·"]}
 
 
+# Earth's land, 2 degrees a cell (180 x 90), from Natural Earth 110m land.
+LAND_HEX = """
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+0000000000007f800ffc0000000000000000000000000
+000000000017ff3fffffe000000000000040000000000
+00000000061df0ffffff0000f8000000003c000000000
+000000030027c3ffffff8000200000000006000000000
+0000000038afc007ffff00000000030007ffc001d8000
+0000000e88b7b003fffe000000000c003ffffec000000
+80180009fc33fc00fffa00000300041dffffffeffc801
+00fffbfe725d8f00fff800001ff000edfffffffffffdf
+e0ffffffffff87c1ff8000007ffebffdfffffffffffff
+31fffffffffd1f80fc01e000f9ebfffffffffffffffff
+00fffffffff8034078000003e7fffffffffffffffffff
+01fdffffffe01e0038000007e7ffffffffffffffff2f0
+007807ffffe01e4000000007e3ffffffffffffff82200
+001001fffff80fe000000182c7fffffffffffffe00f00
+0080007fffff9ff8000003820ffffffffffffffc00e00
+0000007fffff9ffc000006cfffffffffffffffffc0800
+0000003ffffffffc000000dfffffffffffffffff40000
+00000017ffffff460000007fffffffffffffffff40000
+0000000fffffffc10000007ffffffffffffffffe40000
+0000000fffffff600000007f7f97fffffffffffc00000
+0000000ffffffe00000007f19f03fffffffffff8c0000
+0000000ffffffc00000003c26f7fffffffffffe080000
+0000000ffffff000000007c02dfffffffffff84080000
+00000007fffff0000000018740fffffffffffe6300000
+00000003fffff000000001fe022ffffffffffc4f00000
+00000001ffffc000000003ff000ffffffffffc1800000
+00000000ffff8000000007ffef7ffffffffffe0000000
+000000003fc04000000007ffffffdffffffffe0000000
+000000005f80400000001fffffefe7fffffffc0000000
+000000002f80000000001fffffe7f41ffffffc0000000
+000000000780c00000003ffffff7ff07fffff20000000
+000000000786100000007ffffffbfe07fcff000000000
+0000000003cc020000003ffffff9fe03f07e800000000
+0000000000fc000000003ffffff9f801e07f020000000
+00000000000f000000007ffffffde001c01f020000000
+000000000003000000003ffffffe8001c01f820000000
+0000000000010f0000003fffffff3000c013008000000
+000000000000aff000001fffffffe000a012000000000
+0000000000001ff800000fffffffe0002000008000000
+0000000000001fff00000687ffffc000002c180000000
+0000000000001fff80000001ffff80000014380000000
+0000000000003fff80000001ffff000000187a0000000
+0000000000003fffe0000003fffe0000000c781800000
+0000000000003ffffc000001fffc00000006762b80000
+0000000000007fffff000000fffc000000020101e0000
+0000000000003fffff800000fffc00000001c001f0800
+0000000000001fffff000000fffc000000000880d0200
+0000000000001ffffe0000007ffc00000000000000000
+0000000000000ffffe000000fffc20000000001c40000
+0000000000000ffffe000000fffc2000000000fc60040
+00000000000003fffc000000fff8e000000001fe60000
+00000000000001fffc000000fff0e000000001ffe0000
+00000000000001fffc0000007ff0c00000000ffff8080
+00000000000001fff00000007ff0c00000001ffff8000
+00000000000001ffc00000007fe0800000001ffffc000
+00000000000001ffc00000003fc0000000001ffffe000
+00000000000003ff800000003fc0000000001ffffe000
+00000000000003ff800000001f80000000000ffffe000
+00000000000003ff000000001f00000000000f07fc000
+00000000000003f8000000000000000000000801f8008
+00000000000007fc000000000000000000000000f8004
+00000000000007e000000000000000000000000000006
+00000000000007a00000000000000000000000003000c
+00000000000003c000000000000000000000000010018
+000000000000078000000000000000000000000000030
+000000000000078000000000000000000000000000000
+0000000000000f0000000000000000080000000000000
+0000000000000e0000000000000000000000000000000
+000000000000070000000000000000000000000000000
+000000000000030000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000002000000000000000000000000000000
+00000000000000c00000000000001e00020ff9ffe0000
+00000000000000c0000000000013fff87fffffffff000
+00000000000003e00000001ffffffff3fffffffffffc0
+00000000038400f000001ffffffffffffffffffffffe0
+00000ffff4ffffc000007ffffffffffffffffffffff80
+0001ffffffffe000001ffffffffffffffffffffffff00
+004fffffffffe00070fffffffffffffffffffffffff00
+0000fffffffffe0080ffffffffffffffffffffffffc00
+0007fffffffffffffffffffffffffffffffffffffff80
+ff803ffffffffffffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffffffffffffffffff
+""".split()
+LAND = [bin(int(r, 16))[2:].zfill(180) for r in LAND_HEX]
+BRAILLE = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+
+
 def rd(path, default=""):
     try:
         with open(path) as f:
@@ -324,12 +421,9 @@ class Net(Pane):
         self.ping = "--"
         self.prev = None
         self.down, self.up = [], []
-        self.ang = 0.0
-        self.pts = []
-        for lat in range(-80, 90, 10):
-            n = max(8, int(44 * math.cos(math.radians(lat))))
-            for k in range(n):
-                self.pts.append((math.radians(lat), 2 * math.pi * k / n))
+        self.lon0 = 76.0     # start over India, then turn east
+        self.sat = 0.0
+        self.last_sample = 0
         threading.Thread(target=self.pinger, daemon=True).start()
 
     def iface(self):
@@ -368,28 +462,43 @@ class Net(Pane):
         return None
 
     def globe(self, y, h, w):
-        # a slowly turning dotted globe, brighter on the near side
-        r = min(w / 2 - 1, h - 1)
-        cx, cy = w / 2, y + h / 2
-        grid = {}
-        for lat, lon in self.pts:
-            lo = lon + self.ang
-            x3 = math.cos(lat) * math.sin(lo)
-            z3 = math.cos(lat) * math.cos(lo)
-            y3 = math.sin(lat)
-            sx = int(round(cx + x3 * r))
-            sy = int(round(cy - y3 * r / 2))
-            if z3 > grid.get((sy, sx), -2):
-                grid[(sy, sx)] = z3
-        for (sy, sx), z in grid.items():
-            if z > 0.35:
-                self.put(sy, sx, "•", self.A)
-            elif z > -0.2:
-                self.put(sy, sx, "·", self.a)
-            else:
-                self.put(sy, sx, "·", self.D)
-        self.ang += 0.08
-
+        """A turning braille globe: land bright, grid and rim dim, a satellite in orbit."""
+        pw, ph = w * 2, h * 4
+        R = min(pw, ph) / 2 - 2
+        cx, cy = pw / 2, ph / 2
+        land, grid = {}, {}
+        for py in range(ph):
+            ny = (cy - py - 0.5) / R
+            for px in range(pw):
+                nx = (px + 0.5 - cx) / R
+                d = nx * nx + ny * ny
+                if d > 1:
+                    continue
+                z = math.sqrt(1 - d)
+                lat = math.degrees(math.asin(max(-1, min(1, ny))))
+                lon = (math.degrees(math.atan2(nx, z)) + self.lon0 + 180) % 360 - 180
+                cell = (py // 4, px // 2)
+                bit = BRAILLE[py % 4][px % 2]
+                r = min(89, int((90 - lat) / 2)); c = min(179, int((lon + 180) / 2))
+                if LAND[r][c] == "1":
+                    land[cell] = land.get(cell, 0) | bit
+                elif d > 0.93 or abs(lat) % 30 < 1.4 or abs(lon) % 30 < 1.4 / max(0.2, math.cos(math.radians(lat))):
+                    if (px + py) % 2 == 0:
+                        grid[cell] = grid.get(cell, 0) | bit
+        for (cy_, cx_), b in grid.items():
+            if (cy_, cx_) not in land:
+                self.put(y + cy_, cx_, chr(0x2800 + b), self.D)
+        for (cy_, cx_), b in land.items():
+            self.put(y + cy_, cx_, chr(0x2800 + b | grid.get((cy_, cx_), 0)), self.A)
+        # satellite on a tilted orbit, hidden behind the globe
+        a = self.sat
+        sx = math.cos(a) * 1.3; sz = math.sin(a); sy = math.cos(a) * 0.35
+        if not (sz < 0 and sx * sx + sy * sy < 1):
+            col = int((cx + sx * R) / 2); row = int((cy - sy * R) / 4)
+            if 0 <= row < h and 0 <= col < w:
+                self.put(y + row, col, "◆" if sz >= 0 else "◇", self.A if sz >= 0 else self.a)
+        self.lon0 = (self.lon0 + 3) % 360
+        self.sat += 0.12
     def draw(self):
         h, w = self.scr.getmaxyx()
         ifc = self.iface()
@@ -399,18 +508,22 @@ class Net(Pane):
                            ("ping", self.ping)], w)
         y += 3
         gh = max(4, min(14, h - y - 12))
-        self.header(y, "world view", "lat/lon"); y += 1
+        lon = (self.lon0 + 180) % 360 - 180
+        self.header(y, "world view", f"lon {abs(lon):05.1f}{'E' if lon >= 0 else 'W'}"); y += 1
         self.globe(y, gh, w)
         y += gh + 1
         # traffic
         c = self.counters(ifc) if ifc else None
         now = time.time()
-        if c and self.prev:
+        sample = now - self.last_sample >= 1
+        if sample:
+            self.last_sample = now
+        if c and self.prev and sample:
             dt = max(0.1, now - self.prev[2])
             self.down.append((c[0] - self.prev[0]) / dt)
             self.up.append((c[1] - self.prev[1]) / dt)
             self.down, self.up = self.down[-200:], self.up[-200:]
-        if c:
+        if c and sample:
             self.prev = (c[0], c[1], now)
         self.header(y, "network traffic", "up / down"); y += 1
         top = max([1024.0] + self.down[-w:] + self.up[-w:])
@@ -425,7 +538,7 @@ class Net(Pane):
         self.put(h - 1, 0, tot, self.D)
 
     def run(self):
-        self.loop(self.draw, tick=1.0)
+        self.loop(self.draw, tick=0.25)
 
 
 # ---------------- bottom: files ----------------
@@ -456,22 +569,44 @@ class Files(Pane):
         except OSError:
             names = []
         names = [n for n in names if not n.startswith(".")] or names
-        cell = 14
+        cell = 13
         cols = max(1, w // cell)
-        rows = max(1, (h - 3) // 3)
-        items = [("..", True)] + [(n, os.path.isdir(os.path.join(d, n))) for n in names]
-        for i, (n, isdir) in enumerate(items[: cols * rows]):
+        rows = max(1, (h - 3) // 4)
+        items = [("..", "up")]
+        for n in names:
+            f = os.path.join(d, n)
+            if os.path.islink(f):
+                kind = "lnk"
+            elif os.path.isdir(f):
+                kind = "dir"
+            elif os.access(f, os.X_OK):
+                kind = "exe"
+            else:
+                kind = "file"
+            items.append((n, kind))
+        for i, (n, kind) in enumerate(items[: cols * rows]):
             r, c = divmod(i, cols)
-            x, y = c * cell, 2 + r * 3
-            icon = "▛▀▀▀▜" if isdir else "▛▀▀▜ "
-            icon2 = "▙▄▄▄▟" if isdir else "▙▄▄▟ "
-            if n == "..":
-                icon, icon2 = " ▲   ", " ┃   "
-            ic = x + (cell - 5) // 2
-            self.put(y, ic, icon, self.A if isdir else self.a)
-            self.put(y + 1, ic, icon2, self.A if isdir else self.a)
-            label = n if len(n) <= cell - 2 else n[: cell - 4] + "…"
-            self.put(y + 2, x + max(0, (cell - len(label)) // 2), label, self.W if isdir else self.D)
+            x, y = c * cell + (cell - 9) // 2, 2 + r * 4
+            if kind in ("dir", "up"):
+                tag = "../" if kind == "up" else "DIR"
+                self.put(y, x, "┌──┐", self.A)
+                self.put(y, x + 4, "╌╌╌╌┐", self.a)
+                self.put(y + 1, x, "│", self.A)
+                self.put(y + 1, x + 2, f"[{tag:^3}]", self.A)
+                self.put(y + 1, x + 8, "│", self.A)
+                self.put(y + 2, x, "└───────┘", self.A)
+            else:
+                ext = os.path.splitext(n)[1][1:4].upper()
+                tag = {"exe": "BIN", "lnk": "LNK"}.get(kind) or ext or "---"
+                attr = self.A if kind == "exe" else self.a
+                self.put(y, x + 1, "┌────╲", self.D)
+                self.put(y + 1, x + 1, "│", self.D)
+                self.put(y + 1, x + 2, f" {tag:^3} ", attr)
+                self.put(y + 1, x + 7, "│", self.D)
+                self.put(y + 2, x + 1, "└─────┘", self.D)
+            label = n if len(n) <= cell - 2 else n[: cell - 3] + "~"
+            self.put(y + 3, c * cell + max(0, (cell - len(label)) // 2), label,
+                     self.W if kind in ("dir", "up") else self.D)
         more = len(items) - cols * rows
         try:
             du = shutil.disk_usage(d)
