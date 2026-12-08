@@ -25,17 +25,27 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build ISO
         run: bash iso/build.sh
-      - name: Publish to the "TermOS 1.1" release
+      - name: Publish to the "TermOS 1.2" release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1
-          name: TermOS 1.1
+          tag_name: v1.2
+          name: TermOS 1.2
           make_latest: true
           overwrite_files: true
           files: |
-            out/termos-1.1-amd64.iso
-            out/termos-1.1-amd64.iso.sha256
+            out/termos-1.2-amd64.iso
+            out/termos-1.2-amd64.iso.sha256
           body: |
-            TermOS 1.1, based on Debian 12. Boots straight into the TermOS screen.
-            Write termos-1.1-amd64.iso to a USB stick (Rufus, balenaEtcher or Ventoy),
+            TermOS 1.2, based on Debian 12. Boots straight into the TermOS screen.
+            Write termos-1.2-amd64.iso to a USB stick (Rufus, balenaEtcher or Ventoy),
             boot from it, and pick Start TermOS to try it, or Install to put it on a disk.
+            Live login: termos / live.
+
+            New in 1.2
+            - Dex layout: a sci-fi screen with a clock, system info, CPU graphs, memory,
+              live top processes, a turning braille globe, network traffic and a file grid
+              that follows your shell. Type `layout dex` to switch, `layout classic` to go back.
+            - Seven clock styles: digital, analog, dots, big, binary, words, minimal (`clock`).
+            - New lock screen: a small ring under the logo, "verifying..." in JetBrains Mono,
+              in your theme colour.
+            - Fixed: pane borders and pipes showed as diamonds on some machines (UTF-8 locale).

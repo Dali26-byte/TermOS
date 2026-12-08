@@ -38,7 +38,7 @@ Keys: Alt+Tab / Alt+Shift+Tab switch apps, Alt+F4 close, Alt+Z zoom a pane, Alt+
 
 ## The ISO
 
-Download `termos-1.1-amd64.iso` from Releases, write it to a USB stick (balenaEtcher, Rufus or Ventoy) and boot it. Login: `termos`, password `live`. Pick **Install TermOS** in the boot menu to install.
+Download `termos-1.2-amd64.iso` from Releases, write it to a USB stick (balenaEtcher, Rufus or Ventoy) and boot it. Login: `termos`, password `live`. Pick **Install TermOS** in the boot menu to install.
 
 ## The real install
 

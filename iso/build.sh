@@ -24,9 +24,9 @@ lb config \
   --debian-installer-gui false \
   --memtest none \
   --iso-application "TermOS" \
-  --iso-volume "TermOS 1.1" \
+  --iso-volume "TermOS 1.2" \
   --iso-publisher "TermOS - https://github.com/Dali26-byte/TermOS" \
-  --image-name termos-1.1 \
+  --image-name termos-1.2 \
   --bootappend-live "boot=live components quiet splash username=termos user-fullname=TermOS hostname=termos locales=en_IN.UTF-8 keyboard-layouts=us timezone=Asia/Kolkata noautologin persistence loglevel=3 vt.global_cursor_default=0"
 
 # Our package list, hooks and files
@@ -69,6 +69,6 @@ sed -i 's/title-text: .*/title-text: "TermOS"/; s/selected_item_color= .*/select
 lb build
 
 mkdir -p "$ROOT/out"
-mv ./*.iso "$ROOT/out/termos-1.1-amd64.iso"
-cd "$ROOT/out" && sha256sum termos-1.1-amd64.iso > termos-1.1-amd64.iso.sha256
+mv ./*.iso "$ROOT/out/termos-1.2-amd64.iso"
+cd "$ROOT/out" && sha256sum termos-1.2-amd64.iso > termos-1.2-amd64.iso.sha256
 ls -lh "$ROOT/out"
