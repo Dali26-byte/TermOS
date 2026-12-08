@@ -54,4 +54,5 @@ jobs:
             - Clean fit for every app, including ones you install later: an app that can't shrink
               to a pane makes that pane grow to fit it (or zooms it on a small screen); an app
               with a fixed or stepped size is centred in its pane.
+            - Menus and pop-ups (right-click pane menu, app picker, help) always show on top of apps.
             - Docked apps follow pane resizes and zoom; closing one brings the animation back.

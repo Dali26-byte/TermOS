@@ -412,9 +412,11 @@ def pick(pid):
         dock(pid, wid)
 
 
-def launch(pid):
-    lines = []
-    for d in ("/usr/share/applications", os.path.expanduser("~/.local/share/applications")):
+def desktop_apps():
+    """(desktop id, name) of every app with a window, from its .desktop file."""
+    out = {}
+    for d in ("/usr/share/applications", "/usr/local/share/applications",
+              os.path.expanduser("~/.local/share/applications")):
         try:
             files = sorted(os.listdir(d))
         except OSError:
@@ -430,14 +432,14 @@ def launch(pid):
                 continue
             n = next((l[5:] for l in txt.splitlines() if l.startswith("Name=")), "")
             if n:
-                lines.append("%s\t%s" % (f[:-8], n))
-    app = fzf(sorted(set(lines), key=lambda s: s.split("\t")[1].lower()), "open in this pane > ")
-    if not app:
-        return
+                out[f[:-8]] = n
+    return sorted(out.items(), key=lambda x: x[1].lower())
+
+
+def open_in(pid, app):
     before = set(clients())
     subprocess.Popen(["gtk-launch", app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True)
-    print("\n  Opening %s ..." % app)
     for _ in range(100):                 # up to 20 seconds for its window
         time.sleep(0.2)
         new = [c for c in clients() if c not in before and name(W(c))]
@@ -445,6 +447,82 @@ def launch(pid):
             time.sleep(0.4)
             dock(pid, hexid(new[0]))
             return
+
+
+def launch(pid):
+    app = fzf(["%s\t%s" % x for x in desktop_apps()], "open in this pane > ")
+    if app:
+        print("\n  Opening %s ..." % app)
+        open_in(pid, app)
+
+
+MENU_FILE = os.path.expanduser("~/.cache/termos/menu-pane")
+
+
+def menu(pid):
+    """Show the pane menu as an openbox menu, so it is always on top of every app."""
+    os.makedirs(os.path.dirname(MENU_FILE), exist_ok=True)
+    open(MENU_FILE, "w").write(pid)
+    from Xlib import XK
+    from Xlib.ext import xtest
+    keys = [D.keysym_to_keycode(XK.string_to_keysym(k)) for k in ("Control_L", "Alt_L", "F12")]
+    for k in keys:
+        xtest.fake_input(D, X.KeyPress, k)
+    for k in reversed(keys):
+        xtest.fake_input(D, X.KeyRelease, k)
+    D.sync()
+
+
+def panemenu():
+    """Openbox pipe menu for the pane last right-clicked."""
+    from xml.sax.saxutils import quoteattr, escape
+    try:
+        pid = open(MENU_FILE).read().strip()
+    except OSError:
+        pid = ""
+    p = find_pane(pid) or next((q for q in panes() if q["active"]), None)
+    o = ['<openbox_pipe_menu>']
+
+    def item(label, cmd, sub=None):
+        (sub if sub is not None else o).append(
+            '<item label=%s><action name="Execute"><command>%s</command></action></item>'
+            % (quoteattr(label), escape(cmd)))
+    if p:
+        pid = p["id"]
+        o.append('<separator label=%s/>' % quoteattr(pane_label(p)))
+        a = [x for x in apps() if x[0] != p["win"]]
+        o.append('<menu id="termos-put" label="Put an open app here">')
+        if not a:
+            o.append('<item label="(no apps open)"/>')
+        for wid, n in a:
+            item(n[:50], "termos-dock dock %s %s" % (pid, wid))
+        o.append('</menu><menu id="termos-new" label="Open a new app here">')
+        for app, n in desktop_apps():
+            item(n[:50], "termos-dock open %s %s" % (pid, shlex.quote(app)))
+        o.append('</menu>')
+        if p["win"]:
+            o.append('<separator/>')
+            item("Give back the animation", "termos-dock undock %s" % pid)
+    d = [q for q in panes() if q["win"]]
+    if d:
+        o.append('<menu id="termos-out" label="Take an app out">')
+        for q in d:
+            item("%s  (in %s)" % ((q["name"] or q["win"])[:40], pane_label(q)), "termos-dock undock %s" % q["id"])
+        o.append('</menu>')
+    o.append('<separator/>')
+    if p:
+        item("Zoom / unzoom this pane", "tmux -L termos resize-pane -Z -t %s" % p["id"])
+    item("Lock the screen", "termos-lock")
+    o.append('</openbox_pipe_menu>')
+    print("\n".join(o))
+
+
+def floating(cmd):
+    """Run a terminal command in a small window on top of everything (help, pickers)."""
+    subprocess.Popen(["xfce4-terminal", "--disable-server", "--role=termos-float", "--title=TermOS help",
+                      "--hide-menubar", "--hide-toolbar", "--hide-scrollbar", "--geometry=78x32",
+                      "-x", "bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
 
 
 def free():
@@ -680,6 +758,14 @@ def main():
         launch(a[1])
     elif cmd == "to" and len(a) == 2:
         sys.exit(0 if to_pane(a[1]) else 1)
+    elif cmd == "menu" and len(a) == 2:
+        menu(a[1])
+    elif cmd == "panemenu":
+        panemenu()
+    elif cmd == "open" and len(a) == 3:
+        open_in(a[1], a[2])
+    elif cmd == "float" and len(a) == 2:
+        floating(a[1])
     elif cmd == "obmenu":
         obmenu()
     elif cmd == "free":

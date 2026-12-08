@@ -29,6 +29,8 @@
   <keyboard>
     <keybind key="A-Tab"><action name="NextWindow"><dialog>none</dialog><bar>no</bar><finalactions><action name="Focus"/><action name="Raise"/><action name="Unshade"/></finalactions></action></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow"><dialog>none</dialog><bar>no</bar><finalactions><action name="Focus"/><action name="Raise"/><action name="Unshade"/></finalactions></action></keybind>
+    <!-- sent by termos-dock when you right-click a pane: the pane menu, on top of everything -->
+    <keybind key="C-A-F12"><action name="ShowMenu"><menu>termos-pane</menu></action></keybind>
     <keybind key="A-F4"><action name="Close"/></keybind>
     <keybind key="A-F9"><action name="Iconify"/></keybind>
     <keybind key="A-F10"><action name="ToggleMaximize"/></keybind>
@@ -84,6 +86,14 @@
       <layer>below</layer>
       <skip_taskbar>yes</skip_taskbar>
       <focus>yes</focus>
+    </application>
+    <!-- help and other TermOS pop-ups: small, centred, above every app -->
+    <application role="termos-float">
+      <maximized>no</maximized>
+      <decor>no</decor>
+      <layer>above</layer>
+      <focus>yes</focus>
+      <position force="yes"><x>center</x><y>center</y></position>
     </application>
   </applications>
   <menu><file>/usr/local/share/termos/openbox-menu.xml</file><hideDelay>200</hideDelay></menu>

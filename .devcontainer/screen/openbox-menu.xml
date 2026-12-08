@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <openbox_menu xmlns="http://openbox.org/3.4/menu">
   <menu id="termos-panes" label="Pane" execute="termos-dock obmenu"/>
+  <menu id="termos-pane" label="TermOS" execute="termos-dock panemenu"/>
 </openbox_menu>
