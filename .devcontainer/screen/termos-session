@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The TermOS desktop session: matchbox (every window full screen, no title
-# bar, nothing to minimize or resize) + the full-screen TermOS terminal,
-# which comes back whenever it is closed. Used by the ISO (.xinitrc) and
+# The TermOS desktop session: openbox (apps open maximized with a thin title
+# bar: minimize, restore down, close) + the full-screen TermOS terminal
+# underneath, which comes back whenever it is closed, + termos-dock, which
+# fits apps into the panes of the screen. Used by the ISO (.xinitrc) and
 # by the Codespace (termos-start).
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null; then
   eval "$(dbus-launch --sh-syntax)"
@@ -17,19 +18,21 @@ if command -v xss-lock >/dev/null && command -v i3lock >/dev/null && [ -z "${COD
   xset s 300 300
   xss-lock -n "termos-saver --wait" -- termos-lock &
 fi
-matchbox-window-manager -use_titlebar no -use_cursor yes \
-  -kbdconfig /usr/local/share/termos/kbdconfig &
+mkdir -p "$HOME/.cache/termos"
+openbox --config-file /usr/local/share/termos/openbox-rc.xml &
 WM=$!
 sleep 1
+termos-dock watch 2>>"$HOME/.cache/termos/dock.log" &
+DOCK=$!
 # First login: the welcome tour, on top of the main screen
 [ -f "$HOME/.config/termos/welcomed" ] || (sleep 3; termos-welcome) &
 FLAG="$HOME/.cache/termos-exit"
 mkdir -p "$HOME/.cache"; rm -f "$FLAG"
 while [ ! -f "$FLAG" ]; do
   xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
-    --hide-borders --fullscreen --title="TermOS" -x termos-screen
+    --hide-borders --maximize --title="TermOS" -x termos-screen
   sleep 1
 done
 rm -f "$FLAG"
 tmux -L termos kill-server 2>/dev/null
-kill "$WM" 2>/dev/null
+kill "$DOCK" "$WM" 2>/dev/null

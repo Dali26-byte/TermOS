@@ -29,6 +29,12 @@ cat <<HELP
   ${G}Keys${N}
   Alt+Tab / Alt+Shift+Tab   next / previous app     Alt+F4   close the app in front
   Alt+Z   zoom this pane      Alt+L   lock      Alt+H   this help
-  Click a pane to type in it. Every app opens full screen.
+  Alt+F9  minimise app        Alt+F10  maximise / restore down
+  Alt+drag  move an app       Alt+right-drag  resize an app
+  Drag an app onto a pane and it fills that pane, replacing its animation.
+  Right-click a pane: put an open app here, open a new app here,
+    give back the animation, take the app out, zoom, lock.
+  Alt+D   put an open app into this pane.   termos-dock list   see docked apps
+  Click a pane to type in it. Apps open maximised.
   Idle 5 min: screensaver.  Idle 10 min: lock (on the ISO).
 HELP

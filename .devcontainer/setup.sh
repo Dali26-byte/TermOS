@@ -7,7 +7,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   tigervnc-standalone-server novnc websockify \
-  x11-xserver-utils matchbox-window-manager xfce4-terminal \
+  x11-xserver-utils openbox python3-xlib xfce4-terminal \
   dbus-x11 fzf wmctrl libgtk-3-bin fonts-dejavu-core fonts-jetbrains-mono procps \
   firefox-esr mousepad thunar ristretto mpv htop x11-utils \
   cmus cava ranger w3m-img bastet vitetris nsnake 2048 ninvaders moon-buggy pacman4console nudoku greed \

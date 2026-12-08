@@ -1,0 +1,554 @@
+#!/usr/bin/python3
+"""termos-dock: fit app windows into the panes of the TermOS screen.
+
+  termos-dock watch             background helper (termos-session starts it): keeps docked
+                                apps fitted, docks an app you drag and drop onto a pane
+  termos-dock dock PANE WIN     put window WIN (0x... id) into tmux pane PANE (%3)
+  termos-dock undock PANE       give the pane its animation back; the app floats again
+  termos-dock pick PANE         choose an open app for the pane (right-click menu)
+  termos-dock launch PANE       open a new app straight into the pane (right-click menu)
+  termos-dock list              docked apps
+  termos-dock free              undock an app you pick (status bar right-click, `dock`)
+  termos-dock hold NAME         what a pane shows behind its app
+"""
+import os, shlex, signal, subprocess, sys, time
+
+TMUX = ["tmux", "-L", "termos"]
+DEBUG = bool(os.environ.get("TERMOS_DOCK_DEBUG"))
+HOLD = "termos-dock hold"
+
+
+# ---------------- tmux ----------------
+def tm(*args, check=False):
+    r = subprocess.run(TMUX + list(args), capture_output=True, text=True)
+    return r.stdout.strip("\n") if r.returncode == 0 or not check else None
+
+
+def popt(pane, name):
+    v = tm("show", "-pqv", "-t", pane, name)
+    return v or ""
+
+
+def setp(pane, name, value):
+    tm("set", "-p", "-t", pane, name, value)
+
+
+def unsetp(pane, name):
+    tm("set", "-pu", "-t", pane, name)
+
+
+FMT = "#{session_attached}\t#{pane_id}\t#{pane_left}\t#{pane_top}\t#{pane_width}\t#{pane_height}\t" \
+      "#{window_zoomed_flag}\t#{pane_active}\t#{@dock_win}\t#{@dock_name}"
+
+
+def panes():
+    out = []
+    for line in tm("list-panes", "-a", "-F", FMT).splitlines():
+        f = line.split("\t")
+        if len(f) < 10 or f[0] in ("", "0"):
+            continue
+        out.append({"id": f[1], "x": int(f[2]), "y": int(f[3]), "w": int(f[4]), "h": int(f[5]),
+                    "zoomed": f[6] == "1", "active": f[7] == "1", "win": f[8], "name": f[9]})
+    return out
+
+
+def client_size():
+    line = tm("list-clients", "-F", "#{client_width} #{client_height}").splitlines()
+    if not line:
+        return None
+    c, r = line[0].split()
+    return int(c), int(r)
+
+
+def start_command(pane):
+    raw = tm("display", "-p", "-t", pane, "#{pane_start_command}")
+    try:
+        parts = shlex.split(raw)
+    except ValueError:
+        return raw
+    # tmux shows the command quoted, with $ and ` escaped inside the quotes
+    if len(parts) == 1:
+        return parts[0].replace("\\$", "$").replace("\\`", "`")
+    return shlex.join(parts)
+
+
+def hold(nm):
+    def draw(*_):
+        cols, rows = os.get_terminal_size()
+        sys.stdout.write("\033[2J\033[?25l")
+        for i, t in enumerate(("[ %s ]" % nm, "Alt+drag it out, or right-click the status bar")):
+            sys.stdout.write("\033[%d;%dH\033[2m%s\033[0m" % (rows // 2 + i, max(1, (cols - len(t)) // 2 + 1), t[:cols]))
+        sys.stdout.flush()
+    signal.signal(signal.SIGWINCH, draw)
+    draw()
+    while True:
+        signal.pause()
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["hold"]:
+    try:
+        hold(" ".join(sys.argv[2:]) or "app")
+    except KeyboardInterrupt:
+        pass
+    sys.exit(0)
+
+# ---------------- X ----------------
+from Xlib import X, Xatom, display, protocol  # noqa: E402
+
+D = display.Display()
+ROOT = D.screen().root
+A = lambda n: D.intern_atom(n)
+NET_CLIENT_LIST = A("_NET_CLIENT_LIST")
+NET_WM_STATE = A("_NET_WM_STATE")
+ST_HIDDEN = A("_NET_WM_STATE_HIDDEN")
+ST_FULL = A("_NET_WM_STATE_FULLSCREEN")
+ST_MAXV = A("_NET_WM_STATE_MAXIMIZED_VERT")
+ST_MAXH = A("_NET_WM_STATE_MAXIMIZED_HORZ")
+NET_WM_NAME = A("_NET_WM_NAME")
+UTF8 = A("UTF8_STRING")
+MOTIF = A("_MOTIF_WM_HINTS")
+WM_CHANGE_STATE = A("WM_CHANGE_STATE")
+
+
+def W(wid):
+    return D.create_resource_object("window", int(wid, 16) if isinstance(wid, str) else wid)
+
+
+def clients():
+    p = ROOT.get_full_property(NET_CLIENT_LIST, Xatom.WINDOW)
+    return list(p.value) if p else []
+
+
+def name(w):
+    try:
+        p = w.get_full_property(NET_WM_NAME, UTF8)
+        if p and p.value:
+            return p.value.decode("utf-8", "replace") if isinstance(p.value, bytes) else str(p.value)
+        n = w.get_wm_name()
+        return n if isinstance(n, str) else (n.decode("latin-1") if n else "")
+    except Exception:
+        return ""
+
+
+def wclass(w):
+    try:
+        c = w.get_wm_class()
+        return c[1] if c else ""
+    except Exception:
+        return ""
+
+
+def states(w):
+    try:
+        p = w.get_full_property(NET_WM_STATE, Xatom.ATOM)
+        return set(p.value) if p else set()
+    except Exception:
+        return set()
+
+
+def geom(w):
+    try:
+        g = w.get_geometry()
+        t = w.translate_coords(ROOT, 0, 0)
+        return (-t.x, -t.y, g.width, g.height)
+    except Exception:
+        return None
+
+
+def is_term(w):
+    return name(w) == "TermOS"
+
+
+def terminal():
+    for c in clients():
+        w = W(c)
+        if is_term(w):
+            return w
+    return None
+
+
+def hexid(w):
+    return "0x%08x" % (w.id if hasattr(w, "id") else w)
+
+
+def get_motif(w):
+    try:
+        p = w.get_full_property(MOTIF, MOTIF)
+        return ",".join(str(v) for v in p.value) if p else "none"
+    except Exception:
+        return "none"
+
+
+def set_motif(w, value):
+    try:
+        if value == "none":
+            w.delete_property(MOTIF)
+        else:
+            w.change_property(MOTIF, MOTIF, 32, [int(v) for v in value.split(",")])
+        D.flush()
+    except Exception:
+        pass
+
+
+def no_decor(w):
+    w.change_property(MOTIF, MOTIF, 32, [2, 0, 0, 0, 0])
+    D.flush()
+
+
+def wm(*args):
+    subprocess.run(["wmctrl"] + list(args), capture_output=True)
+
+
+def place(w, r):
+    wm("-ir", hexid(w), "-b", "remove,maximized_vert,maximized_horz")
+    wm("-ir", hexid(w), "-e", "0,%d,%d,%d,%d" % r)
+
+
+def iconify(w):
+    ev = protocol.event.ClientMessage(window=w, client_type=WM_CHANGE_STATE, data=(32, [3, 0, 0, 0, 0]))
+    ROOT.send_event(ev, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+    D.flush()
+
+
+def show(w):
+    wm("-ir", hexid(w), "-b", "remove,hidden")
+    try:
+        w.map()
+        D.flush()
+    except Exception:
+        pass
+
+
+def exists(wid):
+    return int(wid, 16) in clients() if wid else False
+
+
+# ---------------- geometry of the panes ----------------
+def grid():
+    """(origin x, origin y, cell width, cell height) of the TermOS screen, or None."""
+    t = terminal()
+    cs = client_size()
+    if not t or not cs:
+        return None
+    g = geom(t)
+    if not g:
+        return None
+    x, y, w, h = g
+    cols, rows = cs
+    cw, ch = w // cols, h // rows
+    return (x + (w - cols * cw) // 2, y + (h - rows * ch) // 2, cw, ch)
+
+
+def rect(p, g):
+    ox, oy, cw, ch = g
+    return (ox + p["x"] * cw, oy + p["y"] * ch, p["w"] * cw, p["h"] * ch)
+
+
+# ---------------- dock / undock ----------------
+def find_pane(pid):
+    for p in panes():
+        if p["id"] == pid:
+            return p
+    return None
+
+
+def restore_pane(pid):
+    orig = popt(pid, "@dock_orig")
+    if popt(pid, "@dock_held") == "1" and orig:
+        tm("respawn-pane", "-k", "-t", pid, orig)
+    for o in ("@dock_win", "@dock_name", "@dock_orig", "@dock_held", "@dock_motif"):
+        unsetp(pid, o)
+
+
+def release(pid, float_it=True):
+    """Undock whatever is in pane pid: the pane gets its animation, the app floats."""
+    wid = popt(pid, "@dock_win")
+    motif = popt(pid, "@dock_motif") or "none"
+    restore_pane(pid)
+    if wid and exists(wid):
+        w = W(wid)
+        set_motif(w, motif)
+        if float_it:
+            g = grid()
+            t = geom(terminal()) if terminal() else None
+            if t:
+                sw, sh = t[2], t[3]
+                place(w, (t[0] + sw // 5, t[1] + sh // 6, sw * 3 // 5, sh * 3 // 5))
+            wm("-ia", wid)
+
+
+def dock(pid, wid):
+    p = find_pane(pid)
+    w = W(wid)
+    wid = hexid(w)
+    if not p or not exists(wid) or is_term(w):
+        return False
+    # the window may already sit in another pane, and this pane may hold another app
+    if p["win"] and p["win"] != wid:
+        release(pid)
+    for q in panes():
+        if q["win"] == wid and q["id"] != pid:       # moving it from one pane to another
+            motif = popt(q["id"], "@dock_motif") or "none"
+            restore_pane(q["id"])
+            setp(pid, "@dock_motif", motif)
+    if not popt(pid, "@dock_orig"):
+        orig = start_command(pid)
+        setp(pid, "@dock_orig", orig)
+        if "bash -i" not in orig:          # an animation: stop it while the app covers it
+            nm = name(w) or "app"
+            tm("respawn-pane", "-k", "-t", pid, "%s %s" % (HOLD, shlex.quote(nm)))
+            setp(pid, "@dock_held", "1")
+    if not popt(pid, "@dock_motif"):
+        setp(pid, "@dock_motif", get_motif(w))
+    setp(pid, "@dock_win", wid)
+    setp(pid, "@dock_name", name(w)[:40])
+    no_decor(w)
+    show(w)
+    g = grid()
+    if g:
+        place(w, rect(find_pane(pid), g))
+    wm("-ia", wid)
+    return True
+
+
+def apps():
+    """Open app windows: (id, title), the TermOS screen left out."""
+    out = []
+    docked = {p["win"] for p in panes()}
+    for c in clients():
+        w = W(c)
+        n = name(w)
+        if is_term(w) or not n:
+            continue
+        mark = "  [in a pane]" if hexid(w) in docked else ("  [minimized]" if ST_HIDDEN in states(w) else "")
+        out.append((hexid(w), n + mark))
+    return out
+
+
+def fzf(lines, prompt):
+    r = subprocess.run(["fzf", "--prompt", prompt, "--reverse", "--with-nth=2..", "--delimiter=\t"],
+                       input="\n".join(lines), stdout=subprocess.PIPE, text=True)
+    return r.stdout.strip().split("\t")[0] if r.stdout.strip() else ""
+
+
+def pick(pid):
+    a = apps()
+    if not a:
+        print("\n  No apps are open. Right-click and pick 'Open a new app here',\n  or type: open")
+        time.sleep(2.5)
+        return
+    wid = fzf(["%s\t%s" % x for x in a], "put in this pane > ")
+    if wid:
+        dock(pid, wid)
+
+
+def launch(pid):
+    lines = []
+    for d in ("/usr/share/applications", os.path.expanduser("~/.local/share/applications")):
+        try:
+            files = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for f in files:
+            if not f.endswith(".desktop"):
+                continue
+            try:
+                txt = open(os.path.join(d, f), errors="replace").read()
+            except OSError:
+                continue
+            if "NoDisplay=true" in txt or "Terminal=true" in txt:
+                continue
+            n = next((l[5:] for l in txt.splitlines() if l.startswith("Name=")), "")
+            if n:
+                lines.append("%s\t%s" % (f[:-8], n))
+    app = fzf(sorted(set(lines), key=lambda s: s.split("\t")[1].lower()), "open in this pane > ")
+    if not app:
+        return
+    before = set(clients())
+    subprocess.Popen(["gtk-launch", app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+    print("\n  Opening %s ..." % app)
+    for _ in range(100):                 # up to 20 seconds for its window
+        time.sleep(0.2)
+        new = [c for c in clients() if c not in before and name(W(c))]
+        if new:
+            time.sleep(0.4)
+            dock(pid, hexid(new[0]))
+            return
+
+
+def free():
+    d = [p for p in panes() if p["win"]]
+    if not d:
+        print("\n  No app is in a pane right now.")
+        time.sleep(2)
+        return
+    pid = fzf(["%s\t%s" % (p["id"], p["name"] or p["win"]) for p in d], "take out of its pane > ")
+    if pid:
+        release(pid)
+
+
+# ---------------- the background helper ----------------
+class Watch:
+    def __init__(self):
+        self.last = {}          # window -> geometry seen last poll
+        self.placed = {}        # docked window -> where we put it
+        self.hidden_by_us = set()
+        self.drag = None        # window being dragged
+        self.hover = None       # (pane, saved styles) highlighted under the pointer
+
+    def light(self, pid):
+        if self.hover and self.hover[0] == pid:
+            return
+        self.unlight()
+        if pid:
+            saved = (popt(pid, "window-style"), popt(pid, "window-active-style"))
+            tm("set", "-p", "-t", pid, "window-style", "bg=#123a2c")
+            tm("set", "-p", "-t", pid, "window-active-style", "bg=#123a2c")
+            self.hover = (pid, saved)
+
+    def unlight(self):
+        if not self.hover:
+            return
+        pid, (ws, was) = self.hover
+        for opt, val in (("window-style", ws), ("window-active-style", was)):
+            if val:
+                tm("set", "-p", "-t", pid, opt, val)
+            else:
+                tm("set", "-pu", "-t", pid, opt)
+        self.hover = None
+
+    def tick(self):
+        ptr = ROOT.query_pointer()
+        b1 = bool(ptr.mask & X.Button1Mask)
+        ctrl = bool(ptr.mask & X.ControlMask)
+        ps = panes()
+        g = grid()
+        if not g:
+            return
+        live = set(clients())
+        zoomed = any(p["zoomed"] for p in ps)
+        docked = {}
+        for p in ps:
+            if not p["win"]:
+                continue
+            wid = int(p["win"], 16)
+            if wid not in live:                       # the app closed: animation back
+                restore_pane(p["id"])
+                self.placed.pop(wid, None)
+                continue
+            docked[wid] = p
+            w = W(wid)
+            st = states(w)
+            visible = not zoomed or p["active"]
+            if not visible:
+                if ST_HIDDEN not in st:
+                    iconify(w)
+                    self.hidden_by_us.add(wid)
+                continue
+            if ST_HIDDEN in st:
+                if wid in self.hidden_by_us:
+                    show(w)
+                    self.hidden_by_us.discard(wid)
+                else:                                  # you minimized it: the pane gets its animation
+                    set_motif(w, popt(p["id"], "@dock_motif") or "none")
+                    restore_pane(p["id"])
+                    self.placed.pop(wid, None)
+                continue
+            if ST_FULL in st:
+                continue
+            target = rect(p, g)
+            cur = geom(w)
+            if not cur:
+                continue
+            put = self.placed.get(wid)
+            if b1 and put and (abs(cur[0] - put[0]) > 24 or abs(cur[1] - put[1]) > 24):
+                # dragged out with Alt+drag: it floats, and can be dropped on another pane
+                set_motif(w, popt(p["id"], "@dock_motif") or "none")
+                restore_pane(p["id"])
+                self.placed.pop(wid, None)
+                self.drag = wid
+                docked.pop(wid, None)
+                continue
+            if not b1 and any(abs(a - b) > 1 for a, b in zip(cur, target)):
+                place(w, target)
+                self.placed[wid] = target
+            elif wid not in self.placed:
+                self.placed[wid] = target
+        # drag and drop of floating apps onto a pane
+        seen = {}
+        for wid in live:
+            if wid in docked:
+                continue
+            w = W(wid)
+            if is_term(w):
+                continue
+            st = states(w)
+            if ST_FULL in st or ST_HIDDEN in st or (ST_MAXV in st and ST_MAXH in st):
+                continue
+            cur = geom(w)
+            if not cur:
+                continue
+            seen[wid] = cur
+            prev = self.last.get(wid)
+            if b1 and prev and cur[2:] == prev[2:] and cur[:2] != prev[:2]:
+                self.drag = wid
+        self.last = seen
+        if self.drag is not None:
+            under = None
+            for p in ps:
+                if p["zoomed"] and not p["active"]:
+                    continue
+                x, y, w_, h_ = rect(p, g)
+                if x <= ptr.root_x < x + w_ and y <= ptr.root_y < y + h_:
+                    under = p["id"]
+            if DEBUG:
+                sys.stderr.write("drag %s b1=%s under=%s at %d,%d\n" % (hexid(self.drag), b1, under, ptr.root_x, ptr.root_y))
+            if b1:
+                self.light(under)
+            else:
+                self.unlight()
+                if under and not ctrl and self.drag in live:
+                    dock(under, hexid(self.drag))
+                    self.placed[self.drag] = rect(find_pane(under), g)
+                self.drag = None
+
+    def run(self):
+        while True:
+            try:
+                if tm("has-session", check=True) is not None:
+                    self.tick()
+            except Exception as e:            # keep going whatever happens
+                sys.stderr.write("termos-dock: %r\n" % (e,))
+                time.sleep(1)
+            time.sleep(0.15)
+
+
+def main():
+    a = sys.argv[1:]
+    cmd = a[0] if a else "help"
+    if cmd == "watch":
+        Watch().run()
+    elif cmd == "dock" and len(a) == 3:
+        sys.exit(0 if dock(a[1], a[2]) else 1)
+    elif cmd == "undock" and len(a) == 2:
+        release(a[1])
+    elif cmd == "pick" and len(a) == 2:
+        pick(a[1])
+    elif cmd == "launch" and len(a) == 2:
+        launch(a[1])
+    elif cmd == "free":
+        free()
+    elif cmd == "list":
+        for p in panes():
+            if p["win"]:
+                print("%s  %s  %s" % (p["id"], p["win"], p["name"]))
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

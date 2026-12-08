@@ -15,7 +15,8 @@ xserver-xorg-video-all
 xserver-xorg-input-all
 xinit
 x11-xserver-utils
-matchbox-window-manager
+openbox
+python3-xlib
 xfce4-terminal
 dbus-x11
 libgtk-3-bin

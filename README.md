@@ -34,11 +34,13 @@ Stop the Codespace when you're done so your free hours last.
 | `welcome` | first-boot tour again |
 | `help-termos` | every command and key (Alt+H) |
 
-Keys: Alt+Tab / Alt+Shift+Tab switch apps, Alt+F4 close, Alt+Z zoom a pane, Alt+L lock, Alt+H help.
+Keys: Alt+Tab / Alt+Shift+Tab switch apps, Alt+F4 close, Alt+F9 minimise, Alt+F10 maximise / restore down, Alt+Z zoom a pane, Alt+L lock, Alt+H help.
+
+Apps in panes (1.3): restore an app down and drag it onto any pane (clock, aquarium, fire, the terminal...) and it fits that pane exactly, replacing the animation. Or right-click a pane and pick *Put an open app here* / *Open a new app here*. *Give back the animation* takes the app out and restores the pane. Alt+D docks an app into the current pane.
 
 ## The ISO
 
-Download `termos-1.2-amd64.iso` from Releases, write it to a USB stick (balenaEtcher, Rufus or Ventoy) and boot it. Login: `termos`, password `live`. Pick **Install TermOS** in the boot menu to install.
+Download `termos-1.3-amd64.iso` from Releases, write it to a USB stick (balenaEtcher, Rufus or Ventoy) and boot it. Login: `termos`, password `live`. Pick **Install TermOS** in the boot menu to install.
 
 ## The real install
 
