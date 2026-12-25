@@ -28,6 +28,14 @@ DOCK=$!
 termos-notify --start
 termos-notify --watch >/dev/null 2>&1 &
 NOTE=$!
+# 1.5: clipboard history, extra screens, agenda reminders, live-USB hint
+termos-clip --watch >/dev/null 2>&1 &
+CLIP=$!
+termos-monitors --watch >/dev/null 2>&1 &
+MON=$!
+termos-todo agenda --remind >/dev/null 2>&1 &
+REM=$!
+(sleep 20; termos-persist --hint) >/dev/null 2>&1 &
 (sleep 2; termos-sound startup) &
 # First login: the welcome tour, on top of the main screen
 [ -f "$HOME/.config/termos/welcomed" ] || (sleep 3; termos-welcome) &
@@ -41,5 +49,5 @@ done
 rm -f "$FLAG"
 tmux -L termos kill-server 2>/dev/null
 pkill -u "$USER" -x dunst 2>/dev/null
-kill "$NOTE" "$DOCK" "$WM" 2>/dev/null
+kill "$NOTE" "$CLIP" "$MON" "$REM" "$DOCK" "$WM" 2>/dev/null
 pkill -u "$USER" -f "inotifywait -mq -e close_write -e moved_to" 2>/dev/null

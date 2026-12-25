@@ -34,6 +34,11 @@ while :; do
     "Wi-Fi             $(wifi_state)" \
     "Bluetooth         $(bt_state)" \
     "Theme             $(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)" \
+    "Make a theme" \
+    "Clipboard history" \
+    "Screens           $(termos-monitors count 2>/dev/null || echo 1)" \
+    "Back up / restore" \
+    "Check for updates" \
     "Clock style       $(cat "$HOME/.config/termos/clock" 2>/dev/null || echo digital)" \
     "Screen layout     $L" \
     "Do not disturb    $(dnd)" \
@@ -44,17 +49,18 @@ while :; do
   case "$c" in
     "Volume up"*) setvol 5%+ ;; "Volume down"*) setvol 5%- ;; "Mute"*) setvol mute ;;
     "Brightness up"*) brightnessctl -q set +10% 2>/dev/null ;; "Brightness down"*) brightnessctl -q set 10%- 2>/dev/null ;;
-    "Wi-Fi"*) termos-wifi ;;
-    "Bluetooth"*)
-      b=$(printf '%s\n' "Turn on" "Turn off" "Pair a device (scan 10 s)" "Back" | pick bluetooth)
-      case "$b" in
-        "Turn on") rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on ;;
-        "Turn off") bluetoothctl power off ;;
-        Pair*) bluetoothctl power on >/dev/null; echo "  scanning..."; bluetoothctl --timeout 10 scan on >/dev/null
-               d=$(bluetoothctl devices | sed 's/^Device //' | fzf --reverse --with-nth=2.. --prompt='pair > ' | awk '{print $1}')
-               [ -n "$d" ] && { bluetoothctl pair "$d" && bluetoothctl trust "$d" && bluetoothctl connect "$d"; sleep 2; } ;;
-      esac ;;
-    "Theme"*) theme ;;
+    "Wi-Fi"*) termos-net ;;
+    "Bluetooth"*) termos-net bt ;;
+    "Theme "*) theme ;;
+    "Make a theme")
+      read -rp "  Name: " tn; [ -z "$tn" ] && continue
+      c2=$(printf '%s\n' orange lime teal gold violet rose sky mint coral lavender "type a #RRGGBB" | pick colour)
+      [ "$c2" = "type a #RRGGBB" ] && read -rp "  Colour (#RRGGBB): " c2
+      [ -n "$c2" ] && { termos-theme new "$tn" "$c2" && theme "$(echo "$tn" | tr 'A-Z' 'a-z')"; sleep 2; } ;;
+    "Clipboard history") termos-clip ;;
+    "Screens"*) termos-monitors menu ;;
+    "Back up"*) termos-backup menu ;;
+    "Check for updates") clear; termos-update --check-now; read -rsn1 -p "  any key" ;;
     "Clock style"*) clock ;;
     "Screen layout"*)
       s=$(printf '%s\n' classic dex $(termos-dock layout list 2>/dev/null | awk '{print $1}') | pick layout)

@@ -4,10 +4,10 @@ set -e
 
 # Name the system TermOS
 cat > /usr/lib/os-release <<'REL'
-PRETTY_NAME="TermOS 1.4"
+PRETTY_NAME="TermOS 1.5"
 NAME="TermOS"
-VERSION_ID="1.4"
-VERSION="1.4 (based on Debian 12 bookworm)"
+VERSION_ID="1.5"
+VERSION="1.5 (based on Debian 12 bookworm)"
 VERSION_CODENAME=bookworm
 ID=termos
 ID_LIKE=debian
@@ -22,11 +22,11 @@ cat > /etc/issue <<'ISSUE'
   | |  __/ |  | | | | | | |_| |___) |
   |_|\\___|_|  |_| |_| |_|\\___/|____/[0m
 
-  TermOS 1.4  \l
+  TermOS 1.5  \l
   Live USB: log in as termos, password live
 
 ISSUE
-echo "TermOS 1.4" > /etc/issue.net
+echo "TermOS 1.5" > /etc/issue.net
 echo termos > /etc/hostname
 
 # UTF-8 everywhere (box lines, pipes and clock faces need it)
@@ -58,6 +58,9 @@ if command -v flatpak >/dev/null; then
 fi
 # Bluetooth starts powered off until you turn it on in settings
 [ -f /etc/bluetooth/main.conf ] && sed -i 's/^#\?AutoEnable=.*/AutoEnable=false/' /etc/bluetooth/main.conf || true
+
+# The TermOS login screen on the first console (termos-greeter --remove for the plain prompt)
+termos-greeter --install || true
 
 # termos-start on the ISO: bring the screen back from a console
 printf '#!/bin/sh\n[ -z "$DISPLAY" ] && exec startx\necho "TermOS is already running."\n' > /usr/local/bin/termos-start

@@ -3,7 +3,7 @@
 rc="$HOME/.config/xfce4/terminal/terminalrc"
 mkdir -p "$(dirname "$rc")"; [ -f "$rc" ] || printf '[Configuration]\n' > "$rc"
 set_key() { if grep -q "^$1=" "$rc"; then sed -i "s|^$1=.*|$1=$2|" "$rc"; else echo "$1=$2" >> "$rc"; fi; }
-TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+TH=$(termos-theme base 2>/dev/null || echo green)
 mode=${1:-}
 if [ -z "$mode" ]; then grep -q '^BackgroundMode=TERMINAL_BACKGROUND_IMAGE' "$rc" && mode=off || mode=on; fi
 case "$mode" in

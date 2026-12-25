@@ -67,6 +67,16 @@ dnd()            { termos-notify --dnd "${1:-toggle}"; }   # do not disturb on/o
 sounds()         { termos-sound "${1:-status}"; }          # sounds on/off
 palette()        { termos-palette "$@"; }      # search everything (Alt+Space)
 ws()             { termos-dock ws "${1:?usage: ws 1-4}"; } # go to a workspace
+# 1.5
+clips()          { termos-clip "$@"; }         # clipboard history (Alt+V)
+screens()        { termos-monitors "$@"; }     # more than one screen (Super+P)
+net()            { termos-net "$@"; }          # network and Bluetooth
+bt()             { termos-net bt; }            # Bluetooth devices
+backup()         { termos-backup "$@"; }       # back up / restore your setup
+todo()           { termos-todo "$@"; }         # to-dos in ~/notes/todo.md
+agenda()         { termos-todo agenda "$@"; }  # plans in ~/notes/agenda.md
+arcade()         { termos-games "$@"; }        # every game in one list
+greeter()        { termos-greeter "$@"; }      # login screen: greeter --preview
 
 # pane            -> pick what the pane you are in shows (clock, fire, graph, weather ...)
 # pane graph      -> switch straight to one
@@ -156,6 +166,7 @@ zoom() { tmux -L termos resize-pane -Z; }
 
 # theme          -> pick a colour theme from a list
 # theme blue     -> switch straight to that theme
+# theme new NAME #ff8c3a -> make your own from one colour; theme rm NAME deletes it
 # Changes the terminal, pane borders, logo and prompt colours.
 TERMOS_THEMES="green blue amber purple red pink cyan white"
 _termos_theme_vals() {
@@ -169,7 +180,7 @@ _termos_theme_vals() {
     pink)   echo "#ff79c6 #f7dcec #12060d #52203e #3e1a30 13" ;;
     cyan)   echo "#4fd6be #d2f2ec #061210 #1e4a44 #1a3a34 14" ;;
     white)  echo "#ffffff #e0e0e0 #0a0a0a #3a3a3a #2a2a2a 15" ;;
-    *) return 1 ;;
+    *) [ -f "$HOME/.config/termos/themes/$1" ] && termos-theme vals "$1" 2>/dev/null || return 1 ;;
   esac
 }
 _termos_load_theme() {
@@ -181,11 +192,17 @@ _termos_load_theme() {
 }
 theme() {
   local t="$1"
+  case "$t" in
+    new) shift; termos-theme new "$@" || return 1
+         read -rp "Use it now? [Y/n] " a; [ "$a" = n ] || theme "$(echo "$1" | tr 'A-Z' 'a-z')"; return ;;
+    rm|list|preview) termos-theme "$@"; return ;;
+  esac
   if [ -z "$t" ]; then
-    t=$(printf '%s\n' $TERMOS_THEMES | fzf --prompt='theme > ' --height=12 --reverse)
+    t=$( { termos-theme list 2>/dev/null || printf '%s\n' $TERMOS_THEMES; } | fzf --prompt='theme > ' --height=14 --reverse \
+      --header='Enter: use it    (make your own: theme new NAME #RRGGBB)' --preview='termos-theme preview {}' --preview-window=down,3)
     [ -z "$t" ] && return
   fi
-  local v; v=$(_termos_theme_vals "$t") || { echo "Themes: $TERMOS_THEMES"; return 1; }
+  local v; v=$(_termos_theme_vals "$t") || { echo "Themes: $(termos-theme list 2>/dev/null | tr '\n' ' ')"; return 1; }
   local acc fg bg sel border logo
   read -r acc fg bg sel border logo <<<"$v"
   mkdir -p "$HOME/.config/termos" "$HOME/.config/xfce4/terminal"

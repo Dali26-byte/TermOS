@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# termos-backup: keep your TermOS setup in one file.
+#   backup                 save themes, layouts, panes, clock, sounds, notes, todos, arcade list,
+#                          terminal look and Wi-Fi-free settings to ~/termos-backup-DATE.tar.gz
+#   backup to DIR          save into DIR (a USB stick, say /media/termos/STICK)
+#   backup restore [FILE]  put a backup back (picks from the ones it finds when no FILE)
+#   backup list            backups it can find
+#   backup show FILE       what is inside one
+#   backup menu            all of the above as a list
+# Never saved: passwords, Wi-Fi keys, browser data, your documents.
+set -uo pipefail
+G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
+# Paths inside $HOME that make up "your TermOS setup"
+ITEMS=(.config/termos .config/dunst .config/xfce4/terminal/terminalrc .config/ranger
+       .local/share/termos/todo.txt .local/share/termos/notes .local/share/termos/arcade
+       .local/share/termos/scores .bash_aliases)
+EXCL=(--exclude=.config/termos/welcomed --exclude='*.log' --exclude=.config/termos/backups)
+
+found() { ls -1t "$HOME"/termos-backup-*.tar.gz /media/*/*/termos-backup-*.tar.gz /run/media/*/*/termos-backup-*.tar.gz 2>/dev/null; }
+
+save() {
+  local dir=${1:-$HOME}
+  [ -d "$dir" ] && [ -w "$dir" ] || { echo "Can't write to $dir"; return 1; }
+  local f; f="$dir/termos-backup-$(date +%Y%m%d-%H%M).tar.gz"
+  local have=()
+  for i in "${ITEMS[@]}"; do [ -e "$HOME/$i" ] && have+=("$i"); done
+  [ ${#have[@]} = 0 ] && { echo "Nothing to back up yet."; return 1; }
+  mkdir -p "$HOME/.cache/termos"
+  { echo "TermOS backup"; echo "made: $(date '+%Y-%m-%d %H:%M')"; echo "from: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-TermOS}")"
+    echo "theme: $(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)"; } > "$HOME/.cache/termos/BACKUP-INFO"
+  tar -czf "$f" -C "$HOME" "${EXCL[@]}" "${have[@]}" -C "$HOME/.cache/termos" BACKUP-INFO 2>/dev/null || { echo "Backup failed."; rm -f "$f"; return 1; }
+  echo "${G}Saved${N} $f ($(du -h "$f" | cut -f1))"
+  termos-notify "Backup saved" "$(basename "$f")" low >/dev/null 2>&1 || true
+}
+
+show() {
+  tar -xzOf "$1" BACKUP-INFO 2>/dev/null | sed 's/^/  /'
+  echo "  ${D}contains:${N}"
+  tar -tzf "$1" | grep -v BACKUP-INFO | awk -F/ '{ if ($1==".config"||$1==".local") print $1"/"$2"/"$3; else print $1 }' | sort -u | sed 's/^/    ~\//'
+}
+
+restore() {
+  local f=${1:-}
+  if [ -z "$f" ]; then
+    f=$(found | fzf --reverse --prompt='restore > ' --header='Pick a backup   Esc: cancel' --preview="bash $0 show {}")
+    [ -z "$f" ] && return 0
+  fi
+  [ -f "$f" ] || { echo "No such file: $f"; return 1; }
+  tar -tzf "$f" BACKUP-INFO >/dev/null 2>&1 || { echo "$f is not a TermOS backup."; return 1; }
+  # refuse anything that would land outside $HOME
+  if tar -tzf "$f" | grep -qE '(^/|(^|/)\.\.(/|$))'; then echo "That backup has unsafe paths; not restoring."; return 1; fi
+  show "$f"
+  read -rp "  Restore this? Your current setup is saved first. [y/N] " a; [ "$a" = y ] || { echo "  Cancelled."; return 0; }
+  mkdir -p "$HOME/.config/termos/backups"
+  save "$HOME/.config/termos/backups" >/dev/null && echo "  (current setup kept in ~/.config/termos/backups)"
+  tar -xzf "$f" -C "$HOME" --exclude=BACKUP-INFO || { echo "Restore failed."; return 1; }
+  echo "${G}Restored.${N}"
+  # apply it
+  if [ -n "${DISPLAY:-}" ]; then
+    bash -c 'source /usr/local/share/termos/bashrc-block; theme "$(cat ~/.config/termos/theme 2>/dev/null || echo green)"' >/dev/null 2>&1
+    termos-notify --theme >/dev/null 2>&1
+    echo "  Type restart-termos to see everything (layouts and panes reload)."
+  fi
+}
+
+menu() {
+  while :; do
+    c=$(printf '%s\n' "Back up now (to your home folder)" "Back up to a USB stick" "Restore a backup" "List backups" "Done" \
+        | fzf --reverse --no-info --prompt='backup > ' --height=100%)
+    case "$c" in
+      "Back up now"*) clear; save; read -rsn1 -p "  any key" ;;
+      "Back up to a USB stick")
+        d=$(ls -d /media/*/* /run/media/*/* 2>/dev/null | fzf --reverse --prompt='stick > ' --header='Plugged-in drives   Esc: back')
+        [ -n "$d" ] && { clear; save "$d"; read -rsn1 -p "  any key"; } || { [ -z "$(ls -d /media/*/* /run/media/*/* 2>/dev/null)" ] && { echo "  No USB stick found. Plug one in (it mounts in the file manager)."; sleep 3; }; } ;;
+      Restore*) clear; restore; read -rsn1 -p "  any key" ;;
+      List*) clear; found | sed 's/^/  /'; [ -z "$(found)" ] && echo "  No backups yet."; read -rsn1 -p "  any key" ;;
+      *) return ;;
+    esac
+  done
+}
+
+case "${1:-}" in
+  ""|now) save ;;
+  to) save "${2:?backup to DIR}" ;;
+  restore) restore "${2:-}" ;;
+  list) found ;;
+  show) show "${2:?backup show FILE}" ;;
+  menu) menu ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# todo and agenda: your to-dos and plans, as plain files in ~/notes (any editor or sync app can use them).
+#   todo                         the list (numbers to use below)
+#   todo add buy milk            add one         todo add pay rent due 2026-12-31   with a due date
+#   todo done 2                  tick it off     todo undo 2   untick
+#   todo rm 2                    delete it       todo clear    delete the ticked ones
+#   todo edit                    open ~/notes/todo.md in nano
+#   agenda                       what's coming up (next 14 days)
+#   agenda add 2026-12-12 18:00 Dinner at home      agenda add tomorrow Call mum      agenda add fri 9:30 Standup
+#   agenda rm N                  delete one       agenda edit   open ~/notes/agenda.md
+#   agenda --remind              (session) a notification 10 minutes before anything with a time
+# The Today pane (right-click a pane > Show in this pane > today) shows a month, your plans and to-dos.
+N_DIR="$HOME/notes"; TODO="$N_DIR/todo.md"; AG="$N_DIR/agenda.md"
+mkdir -p "$N_DIR"
+[ -f "$TODO" ] || printf '# To do\n\n' > "$TODO"
+[ -f "$AG" ] || printf '# Agenda\n\n' > "$AG"
+G=$'\e[1;92m'; D=$'\e[2m'; R=$'\e[1;91m'; N=$'\e[0m'
+refresh() { tmux -L termos refresh-client -S 2>/dev/null; }
+
+todo_lines() { grep -nE '^- \[( |x)\] ' "$TODO"; }   # lineno:- [ ] text
+todo_list() {
+  local i=0 today; today=$(date +%F)
+  while IFS= read -r l; do
+    i=$((i+1)); t=${l#*:}; box=${t:3:1}; txt=${t:6}
+    due=$(grep -oE 'due [0-9]{4}-[0-9]{2}-[0-9]{2}' <<<"$txt" | cut -c5-)
+    c=""; [ -n "$due" ] && { [[ "$due" < "$today" ]] && c=$R || { [ "$due" = "$today" ] && c=$G; }; }
+    if [ "$box" = x ]; then printf '  %s%2d  ✔ %s%s\n' "$D" "$i" "$txt" "$N"
+    else printf '  %2d  ○ %s%s%s\n' "$i" "$c" "$txt" "$N"; fi
+  done < <(todo_lines)
+  [ "$i" = 0 ] && echo "  Nothing to do. Add one: todo add buy milk"
+}
+todo_line_of() { todo_lines | sed -n "${1}p" | cut -d: -f1; }
+when() {  # "tomorrow", "fri", "2026-12-12", "12 dec" -> YYYY-MM-DD
+  case "$1" in
+    today) date +%F ;; tomorrow) date -d tomorrow +%F ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) date -d "$1" +%F 2>/dev/null ;;
+    mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)
+      d=$(date -d "$1" +%F); [ "$d" = "$(date +%F)" ] && d=$(date -d "next $1" +%F); echo "$d" ;;
+    *) date -d "$1" +%F 2>/dev/null ;;
+  esac
+}
+
+todo() {
+  case "${1:-}" in
+    ""|list) echo; echo "  ${G}To do${N}"; todo_list; echo ;;
+    add)
+      shift; [ -z "$*" ] && { echo "todo add WHAT [due DATE]"; return 1; }
+      txt="$*"
+      if [[ "$txt" =~ (.*)\ due\ (.+)$ ]]; then d=$(when "${BASH_REMATCH[2]}"); [ -n "$d" ] && txt="${BASH_REMATCH[1]} due $d"; fi
+      echo "- [ ] $txt" >> "$TODO"; echo "  Added: $txt"; refresh ;;
+    done|undo|rm)
+      ln=$(todo_line_of "${2:-0}"); [ -z "$ln" ] && { echo "  No to-do number ${2:-}. Type todo to see them."; return 1; }
+      case "$1" in
+        done) sed -i "${ln}s/^- \[ \]/- [x]/" "$TODO"; echo "  Done: $(sed -n "${ln}p" "$TODO" | cut -c7-)"; termos-sound click 2>/dev/null ;;
+        undo) sed -i "${ln}s/^- \[x\]/- [ ]/" "$TODO" ;;
+        rm) echo "  Deleted: $(sed -n "${ln}p" "$TODO" | cut -c7-)"; sed -i "${ln}d" "$TODO" ;;
+      esac; refresh ;;
+    clear) sed -i '/^- \[x\] /d' "$TODO"; echo "  Ticked ones cleared."; refresh ;;
+    edit) "${EDITOR:-nano}" "$TODO"; refresh ;;
+    count) grep -c '^- \[ \] ' "$TODO" ;;
+    *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+  esac
+}
+
+ag_lines() {  # sorted: date time text   (only from today on, unless $1=all)
+  local from; from=$(date +%F); [ "${1:-}" = all ] && from=0000
+  grep -E '^- [0-9]{4}-[0-9]{2}-[0-9]{2}' "$AG" | sed 's/^- //' | awk -v f="$from" '$1>=f' | sort
+}
+agenda() {
+  case "${1:-}" in
+    ""|list)
+      echo; echo "  ${G}Coming up${N}"
+      local end; end=$(date -d '+14 days' +%F); i=0; last=""
+      while read -r d rest; do
+        i=$((i+1)); [[ "$d" > "$end" ]] && continue
+        [ "$d" != "$last" ] && { printf '  %s%s%s\n' "$G" "$(date -d "$d" '+%a %d %b')" "$N"; last=$d; }
+        printf '  %2d   %s\n' "$i" "$rest"
+      done < <(ag_lines)
+      [ "$i" = 0 ] && echo "  Nothing planned. Add one: agenda add tomorrow 9:00 Dentist"
+      echo ;;
+    add)
+      shift; d=$(when "${1:-}"); [ -z "$d" ] && { echo "agenda add DATE [HH:MM] WHAT   (DATE: 2026-12-12, today, tomorrow, fri)"; return 1; }
+      shift; tm=""
+      if [[ "${1:-}" =~ ^([0-9]{1,2})[:.]([0-9]{2})$ ]]; then tm=$(printf '%02d:%s' "$((10#${BASH_REMATCH[1]}))" "${BASH_REMATCH[2]}"); shift; fi
+      [ -z "$*" ] && { echo "  What is it?  agenda add $d ${tm:+$tm }Dinner"; return 1; }
+      echo "- $d ${tm:+$tm }$*" >> "$AG"; echo "  Added: $(date -d "$d" '+%a %d %b') ${tm:+$tm }$*"; refresh ;;
+    rm)
+      l=$(ag_lines | sed -n "${2:-0}p"); [ -z "$l" ] && { echo "  No plan number ${2:-}."; return 1; }
+      grep -vxF -- "- $l" "$AG" > "$AG.new" && mv "$AG.new" "$AG"; echo "  Deleted: $l"; refresh ;;
+    edit) "${EDITOR:-nano}" "$AG"; refresh ;;
+    --remind)
+      mkdir -p "$HOME/.cache/termos"; exec 9>"$HOME/.cache/termos/todo.lock"; flock -n 9 || exit 0
+      S="$HOME/.cache/termos/reminded"; mkdir -p "${S%/*}"; touch "$S"
+      while sleep 30; do
+        now=$(date +%s)
+        while read -r d t rest; do
+          [[ "$t" =~ ^[0-9]{2}:[0-9]{2}$ ]] || continue
+          at=$(date -d "$d $t" +%s 2>/dev/null) || continue
+          left=$(( at - now ))
+          if [ "$left" -le 600 ] && [ "$left" -gt -60 ] && ! grep -qxF "$d $t $rest" "$S"; then
+            echo "$d $t $rest" >> "$S"
+            termos-notify "At $t: $rest" "In $(( (left + 59) / 60 )) min" normal >/dev/null 2>&1
+          fi
+        done < <(ag_lines)
+      done ;;
+    *) sed -n '8,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  esac
+}
+
+case "$(basename "$0")" in
+  *agenda*) agenda "$@" ;;
+  *) case "${1:-}" in agenda) shift; agenda "$@" ;; *) todo "$@" ;; esac ;;
+esac

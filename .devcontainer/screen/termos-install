@@ -1,23 +1,247 @@
 #!/usr/bin/env bash
-# install-termos: how to put TermOS on this computer's disk.
-G=$'\e[1;92m'; N=$'\e[0m'
-if [ -d /run/live/medium ]; then
-  cat <<TXT
-  To install TermOS on this computer:
+# install-termos: put TermOS on this computer's disk, from the live USB, in a few questions.
+#   install-termos              the installer (asks everything, changes nothing until you type install)
+#   install-termos --dry-run    ask everything, then only print what it would do
+# Advanced (tests): --disk DEV --user NAME --password-file F --yes   answers without asking;
+#                   --source SQUASHFS  install from this image instead of the live USB's.
+# Whole disk: a new GPT table, an EFI partition (UEFI) or a BIOS boot partition, and one
+# ext4 partition for TermOS, plus a swap file. Or: pick partitions you made yourself.
+set -uo pipefail
+G=$'\e[1;92m'; R=$'\e[1;91m'; D=$'\e[2m'; B=$'\e[1m'; N=$'\e[0m'
+T=/mnt/termos-target
+LOG=/tmp/termos-install.log
+DRY=0; YES=0; A_DISK=""; A_USER=""; A_PWF=""; SRC=""
+ARGS=("$@")
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;; --yes) YES=1 ;;
+    --disk) A_DISK=$2; shift ;; --user) A_USER=$2; shift ;; --password-file) A_PWF=$2; shift ;;
+    --source) SRC=$2; shift ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  esac; shift
+done
 
-  1. Back up anything you need from the disk you will install to.
-  2. Reboot with the TermOS USB plugged in.
-  3. In the boot menu pick ${G}Install TermOS${N} (at the bottom of the list).
-  4. Follow the steps: language, keyboard, your name and password,
-     then the disk. "Guided - use entire disk" is the simplest.
-  5. When it finishes, remove the USB and reboot. TermOS starts by itself.
+say()  { printf '  %s\n' "$*"; }
+step() { printf '\n  %s>>%s %s\n' "$G" "$N" "$*"; echo ">> $*" >>"$LOG"; }
+die()  { printf '\n  %sStopped:%s %s\n  %sDetails: %s%s\n' "$R" "$N" "$*" "$D" "$LOG" "$N"; cleanup; exit 1; }
+run()  { if [ "$DRY" = 1 ]; then printf '  %s$ %s%s\n' "$D" "$*" "$N"; else echo "\$ $*" >>"$LOG"; "$@" >>"$LOG" 2>&1; fi; }
+inT()  { run chroot "$T" "$@"; }
+pick() { fzf --reverse --no-info --height=100% --prompt="$1 > " --header="${2:-}" "${@:3}"; }
+cleanup() {
+  [ "$DRY" = 1 ] && return
+  for m in "$T/boot/efi" "$T/sys/firmware/efi/efivars" "$T/dev/pts" "$T/dev" "$T/proc" "$T/sys" "$T/run" "$T"; do
+    mountpoint -q "$m" 2>/dev/null && umount -l "$m" 2>/dev/null
+  done
+}
+part() {  # partition N of a disk: /dev/sda2, /dev/nvme0n1p2, /dev/loop0p2
+  case "$1" in *[0-9]) echo "${1}p$2" ;; *) echo "$1$2" ;; esac
+}
 
-  Want to keep your old system too? Pick "Guided - use the largest
-  continuous free space" after shrinking a partition first.
-TXT
-  read -rp "  Reboot now? [y/N] " a; [ "$a" = y ] && systemctl reboot
-elif [ -n "${CODESPACES:-}" ]; then
-  echo "  This is a Codespace. Download the TermOS ISO from GitHub releases, write it to a USB with balenaEtcher or Rufus, and boot from it."
-else
-  echo "  TermOS is already installed on this computer."
+# ---------- before anything ----------
+if [ "$(id -u)" != 0 ]; then exec sudo -E "$0" "${ARGS[@]}"; fi
+if [ -n "${CODESPACES:-}" ]; then
+  say "This is a Codespace. Download the TermOS ISO from GitHub releases, write it to a USB"
+  say "with balenaEtcher or Rufus, boot from it and type install-termos."; exit 0
 fi
+LIVE_DISK=""
+if [ -z "$SRC" ]; then
+  [ -d /run/live/medium ] || { say "TermOS is already installed on this computer."; exit 0; }
+  SRC=$(ls /run/live/medium/live/filesystem.squashfs 2>/dev/null)
+  [ -n "$SRC" ] || { say "Can't find the TermOS image on the USB (live/filesystem.squashfs)."; exit 1; }
+  LIVE_DISK=$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/live/medium)" 2>/dev/null | head -1)
+fi
+for c in parted mkfs.ext4 unsquashfs chroot; do command -v $c >/dev/null || { say "Missing tool: $c"; exit 1; }; done
+UEFI=0; [ -d /sys/firmware/efi ] && UEFI=1
+: > "$LOG"
+clear
+sed 's/\${c1}//' /usr/local/share/termos/termos-logo.txt 2>/dev/null | sed "s/^/   $G/;s/$/$N/"
+echo; say "${B}Install TermOS${N}   ${D}($([ $UEFI = 1 ] && echo UEFI || echo BIOS) computer)${N}"
+say "A few questions first. Nothing on your disks changes until you type ${B}install${N} at the end."
+say "${D}Esc in any list cancels.${N}"
+[ "$DRY" = 1 ] && say "${B}Dry run${N}: it will only print what it would do."
+echo
+
+# ---------- 1. the disk ----------
+if [ -n "$A_DISK" ]; then DISK=$A_DISK
+else
+  DISK=$(lsblk -dpno NAME,SIZE,TYPE,TRAN,MODEL | awk -v live="/dev/$LIVE_DISK" '$3=="disk" && $1!=live && $1!~/zram|loop|sr/' \
+    | awk '{n=$1; s=$2; $1=$2=$3=""; sub(/^ +/,""); printf "%s\t%-14s %7s  %s\n", n, n, s, $0}' \
+    | pick disk "Which disk? (the TermOS USB isn't listed)" --delimiter='\t' --with-nth=2 | cut -f1)
+  [ -n "$DISK" ] || { say "Cancelled."; exit 0; }
+fi
+[ -b "$DISK" ] || die "$DISK is not a disk."
+DSIZE=$(( $(blockdev --getsize64 "$DISK") / 1024 / 1024 / 1024 ))
+[ "$DSIZE" -ge 8 ] || [ "$YES" = 1 ] || die "$DISK is ${DSIZE} GB; TermOS needs at least 8 GB."
+
+MODE=whole
+if [ -z "$A_DISK" ] && lsblk -no TYPE "$DISK" | grep -q part; then
+  echo; say "${B}$DISK already has partitions:${N}"
+  lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS "$DISK" | sed 's/^/    /'
+  c=$(printf '%s\n' "Erase the whole disk and use it for TermOS" "Use partitions I made myself (keeps the others)" "Cancel" | pick how "How should TermOS use $DISK?")
+  case "$c" in Erase*) MODE=whole ;; Use*) MODE=mine ;; *) say "Cancelled."; exit 0 ;; esac
+fi
+ROOTP=""; EFIP=""; FMT_EFI=0
+if [ "$MODE" = mine ]; then
+  ROOTP=$(lsblk -lpno NAME,SIZE,FSTYPE,LABEL "$DISK" | awk 'NR>1' | pick root "Partition for TermOS (it will be erased; 8 GB or more)" | awk '{print $1}')
+  [ -n "$ROOTP" ] || { say "Cancelled."; exit 0; }
+  if [ $UEFI = 1 ]; then
+    EFIP=$(lsblk -lpno NAME,SIZE,FSTYPE,PARTTYPENAME "$DISK" | awk 'NR>1' | grep -v "^$ROOTP " \
+      | pick efi "EFI system partition (shared with other systems; not erased)" | awk '{print $1}')
+    [ -n "$EFIP" ] || die "A UEFI computer needs an EFI partition. Make one (FAT32, 300 MB+) first."
+    [ "$(lsblk -no FSTYPE "$EFIP")" = vfat ] || FMT_EFI=1
+  fi
+fi
+
+# ---------- 2. you ----------
+echo
+if [ -n "$A_USER" ]; then NAME=$A_USER; USERN=$A_USER
+else
+  read -rp "  Your name: " NAME
+  def=$(echo "${NAME%% *}" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9'); def=${def:-termos}
+  while :; do
+    read -rp "  Username [$def]: " USERN; USERN=${USERN:-$def}
+    [[ $USERN =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] && [ "$USERN" != root ] && break
+    say "${D}Small letters, numbers, - and _ only, starting with a letter.${N}"
+  done
+fi
+if [ -n "$A_PWF" ]; then PW=$(cat "$A_PWF")
+else
+  while :; do
+    read -rsp "  Password: " PW; echo; read -rsp "  Same password again: " PW2; echo
+    [ -z "$PW" ] && { say "${D}The password can't be empty.${N}"; continue; }
+    [ "$PW" = "$PW2" ] && break; say "${D}They don't match; try again.${N}"
+  done
+fi
+HOSTN=termos
+[ -z "$A_USER" ] && { read -rp "  Computer name [termos]: " h; HOSTN=$(echo "${h:-termos}" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-'); HOSTN=${HOSTN:-termos}; }
+
+# ---------- 3. time and keyboard ----------
+TZ_NOW=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo UTC)
+TZN=$TZ_NOW; KB=$(grep -oP '^XKBLAYOUT="\K[^"]*' /etc/default/keyboard 2>/dev/null || echo us)
+if [ -z "$A_USER" ]; then
+  t=$( { echo "$TZ_NOW"; timedatectl list-timezones 2>/dev/null || (cd /usr/share/zoneinfo && find . -type f -path './[A-Z]*/*' | sed 's|^\./||' | sort); } \
+      | awk '!s[$0]++' | pick timezone "Time zone (type a city)   Enter: $TZ_NOW is first")
+  TZN=${t:-$TZ_NOW}
+  k=$(printf '%s\n' "$KB" us gb in de fr es it pt br ru jp kr ara tr pl nl se no dk fi ch be ca latam \
+      | awk '!s[$0]++' | pick keyboard "Keyboard layout")
+  KB=${k:-$KB}
+fi
+
+# ---------- 4. check ----------
+echo; say "${B}Ready to install${N}"
+if [ "$MODE" = whole ]; then
+  say "Disk:      ${R}$DISK, ${DSIZE} GB: EVERYTHING ON IT IS ERASED${N}"
+  lsblk -no NAME,SIZE,FSTYPE,LABEL "$DISK" | sed 's/^/             /'
+else
+  say "TermOS on: ${R}$ROOTP (erased)${N}"; [ -n "$EFIP" ] && say "EFI:       $EFIP $([ $FMT_EFI = 1 ] && echo '(formatted)' || echo '(kept)')"
+fi
+say "User:      $NAME ($USERN)      Computer name: $HOSTN"
+say "Time zone: $TZN      Keyboard: $KB      Boot: $([ $UEFI = 1 ] && echo UEFI || echo BIOS)"
+echo
+if [ "$YES" != 1 ]; then
+  read -rp "  Type install to start, anything else to cancel: " ok
+  [ "$ok" = install ] || { say "Cancelled. Nothing was changed."; exit 0; }
+fi
+trap 'die "interrupted"' INT TERM
+START=$(date +%s)
+
+# ---------- 5. disk ----------
+step "Preparing the disk"
+for p in $(lsblk -lnpo NAME "$DISK" | tail -n +2); do umount "$p" >>"$LOG" 2>&1; swapoff "$p" >>"$LOG" 2>&1; done
+if [ "$MODE" = whole ]; then
+  run wipefs -a "$DISK"
+  run parted -s "$DISK" mklabel gpt
+  if [ $UEFI = 1 ]; then
+    run parted -s "$DISK" mkpart ESP fat32 1MiB 513MiB
+    run parted -s "$DISK" set 1 esp on
+    EFIP=$(part "$DISK" 1); FMT_EFI=1
+  else
+    run parted -s "$DISK" mkpart biosboot 1MiB 3MiB
+    run parted -s "$DISK" set 1 bios_grub on
+  fi
+  run parted -s "$DISK" mkpart TermOS ext4 "$([ $UEFI = 1 ] && echo 513MiB || echo 3MiB)" 100%
+  ROOTP=$(part "$DISK" 2)
+  [ "$DRY" = 1 ] || { partprobe "$DISK" >>"$LOG" 2>&1; udevadm settle 2>/dev/null; sleep 1; }
+fi
+[ "$DRY" = 1 ] || [ -b "$ROOTP" ] || die "The new partition $ROOTP didn't appear."
+run mkfs.ext4 -q -F -L TermOS "$ROOTP" || die "Couldn't format $ROOTP."
+[ "$FMT_EFI" = 1 ] && { run mkfs.vfat -F 32 -n EFI "$EFIP" || die "Couldn't format $EFIP."; }
+run mkdir -p "$T"
+run mount "$ROOTP" "$T" || die "Couldn't mount $ROOTP."
+
+# ---------- 6. copy ----------
+step "Copying TermOS (a few minutes)"
+if [ "$DRY" = 1 ]; then run unsquashfs -f -d "$T" "$SRC"
+else
+  unsquashfs -f -d "$T" "$SRC" 2>>"$LOG" | stdbuf -oL tr '\r' '\n' | grep --line-buffered -o '[0-9]*%' \
+    | while read -r p; do printf '\r     %s ' "$p"; done; echo
+  [ -x "$T/bin/bash" ] || die "The copy didn't finish."
+fi
+# the kernel, if the image keeps it only on the USB
+if [ "$DRY" = 0 ] && ! ls "$T"/boot/vmlinuz-* >/dev/null 2>&1 && [ -d /run/live/medium/live ]; then
+  for f in /run/live/medium/live/vmlinuz-* /run/live/medium/live/initrd.img-*; do [ -f "$f" ] && cp "$f" "$T/boot/"; done
+fi
+
+# ---------- 7. set it up ----------
+step "Setting up your system"
+for m in dev dev/pts proc sys run; do run mount --bind "/$m" "$T/$m"; done
+[ $UEFI = 1 ] && [ -d /sys/firmware/efi/efivars ] && run mount --bind /sys/firmware/efi/efivars "$T/sys/firmware/efi/efivars"
+if [ -n "$EFIP" ]; then run mkdir -p "$T/boot/efi"; run mount "$EFIP" "$T/boot/efi"; fi
+uuid() { blkid -s UUID -o value "$1" 2>/dev/null; }
+if [ "$DRY" = 0 ]; then
+  {
+    echo "# TermOS: made by install-termos"
+    echo "UUID=$(uuid "$ROOTP")  /          ext4  errors=remount-ro  0 1"
+    [ -n "$EFIP" ] && echo "UUID=$(uuid "$EFIP")  /boot/efi  vfat  umask=0077         0 1"
+    echo "/swapfile  none  swap  sw  0 0"
+  } > "$T/etc/fstab"
+  echo "$HOSTN" > "$T/etc/hostname"
+  printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s\n::1\t\tlocalhost ip6-localhost ip6-loopback\n' "$HOSTN" > "$T/etc/hosts"
+  ln -sf "/usr/share/zoneinfo/$TZN" "$T/etc/localtime"; echo "$TZN" > "$T/etc/timezone"
+  sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$KB\"/" "$T/etc/default/keyboard" 2>/dev/null || echo "XKBLAYOUT=\"$KB\"" > "$T/etc/default/keyboard"
+  # the live-only parts go
+  rm -f "$T/etc/sudoers.d/live" "$T/etc/live/config.conf" 2>/dev/null
+fi
+step "Making a 2 GB swap file"
+run fallocate -l 2G "$T/swapfile" && run chmod 600 "$T/swapfile" && run mkswap -q "$T/swapfile"
+step "Adding $USERN"
+inT useradd -m -s /bin/bash -c "$NAME" -G sudo,audio,video,netdev,plugdev,bluetooth,lp "$USERN" \
+  || inT useradd -m -s /bin/bash -c "$NAME" -G sudo,audio,video "$USERN" || die "Couldn't add the user."
+if [ "$DRY" = 0 ]; then printf '%s:%s\n' "$USERN" "$PW" | chroot "$T" chpasswd || die "Couldn't set the password."
+else say "${D}\$ chpasswd ($USERN)${N}"; fi
+inT passwd -l root
+step "Removing the live-USB helpers"
+inT env DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools
+inT update-initramfs -u -k all
+
+# ---------- 8. boot loader ----------
+step "Installing the boot loader"
+if [ "$DRY" = 0 ]; then
+  cat > "$T/etc/default/grub" <<GRUB
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=2
+GRUB_DISTRIBUTOR="TermOS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 vt.global_cursor_default=0"
+GRUB_CMDLINE_LINUX=""
+GRUB_GFXMODE=auto
+GRUB_DISABLE_OS_PROBER=false
+GRUB
+fi
+if [ $UEFI = 1 ]; then
+  inT grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=TermOS --recheck || die "grub-install (UEFI) failed."
+  # some computers only look for the fallback path
+  inT grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram
+else
+  inT grub-install --target=i386-pc --recheck "$DISK" || die "grub-install (BIOS) failed."
+fi
+inT grub-mkconfig -o /boot/grub/grub.cfg || die "Couldn't write the boot menu."
+step "Turning on the TermOS login screen"
+inT termos-greeter --install
+
+sync; cleanup
+MIN=$(( ($(date +%s) - START) / 60 ))
+echo; say "${G}TermOS is installed${N} $([ "$DRY" = 1 ] || echo "in about $((MIN+1)) min")."
+say "Take out the USB stick and restart. You'll log in as ${B}$USERN${N}."
+[ "$DRY" = 1 ] && exit 0
+[ "$YES" = 1 ] && exit 0
+read -rp "  Restart now? [Y/n] " a; [ "$a" = n ] || systemctl reboot

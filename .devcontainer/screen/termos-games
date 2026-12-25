@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
-# games: pick a terminal game from a list.
+# TermOS Arcade: every game on this computer in one list.  `games` or `arcade`, Super+G.
+#   arcade                 the list: recently played first, then terminal games, your own builds,
+#                          Flatpak and desktop games. Shows how often and how long you played.
+#   arcade NAME            start one straight away (a terminal game's command, or a name in the list)
+#   arcade add NAME CMD    add your own game or build (CMD: a path, a command, anything)
+#   arcade add NAME        ...or pick the file (an AppImage, a Godot/Unity .x86_64 export, a script)
+#   arcade rm NAME         take one of yours off the list
+#   arcade stats           your play time
+#   arcade --window        the arcade in its own window
+# Your builds are found by themselves in ~/Games, ~/games and ~/Builds: executables,
+# *.AppImage, *.x86_64 and *.sh (one level down too). Terminal games open full screen.
 export PATH="$PATH:/usr/games"
-list=(
+D="$HOME/.local/share/termos/arcade"; MINE="$D/mine"; LOG="$D/played"
+mkdir -p "$D"; touch "$MINE" "$LOG"
+G=$'\e[1;92m'; Dm=$'\e[2m'; N=$'\e[0m'
+TERM_GAMES=(
   "bastet|Tetris (the evil one)"
   "vitetris|Tetris"
   "nsnake|Snake"
@@ -11,19 +24,142 @@ list=(
   "pacman4console|Pac-Man"
   "nudoku|Sudoku"
   "greed|Greed (eat the numbers)"
+  "myman|MyMan (Pac-Man)"
+  "freesweep|Minesweeper"
+  "nethack|NetHack"
+  "crawl|Dungeon Crawl"
+  "tint|Tetris (tint)"
+  "petris|Petris"
 )
-menu=""
-for g in "${list[@]}"; do
-  cmd=${g%%|*}; name=${g#*|}
-  command -v "$cmd" >/dev/null && menu+="$name"$'\t'"$cmd"$'\n'
-done
-[ -z "$menu" ] && { echo "No games installed yet: sudo apt install bastet nsnake 2048 ninvaders"; exit 1; }
-if [ -n "${1:-}" ]; then pick=$1
-else pick=$(printf '%s' "$menu" | fzf --delimiter='\t' --with-nth=1 --prompt='game > ' --height=14 --reverse | cut -f2); fi
-[ -z "$pick" ] && exit 0
-if [ -n "${DISPLAY:-}" ] && [ -z "${TERMOS_GAME_INSIDE:-}" ]; then
-  setsid -f env -u TMUX -u TMUX_PANE TERMOS_GAME_INSIDE=1 xfce4-terminal --disable-server --hide-menubar --hide-toolbar \
-    --hide-scrollbar --fullscreen --title="TermOS game" -x "$pick" >/dev/null 2>&1
-else
-  exec "$pick"
-fi
+BUILD_DIRS=("$HOME/Games" "$HOME/games" "$HOME/Builds")
+
+# every game: kind<TAB>name<TAB>command
+all() {
+  local g cmd name
+  for g in "${TERM_GAMES[@]}"; do
+    cmd=${g%%|*}; name=${g#*|}
+    command -v "$cmd" >/dev/null && printf 'term\t%s\t%s\n' "$name" "$cmd"
+  done
+  while IFS='|' read -r name cmd; do
+    [ -n "$name" ] && printf 'mine\t%s\t%s\n' "$name" "$cmd"
+  done < "$MINE"
+  for d in "${BUILD_DIRS[@]}"; do
+    [ -d "$d" ] || continue
+    find "$d" -maxdepth 2 -type f \( -name '*.AppImage' -o -name '*.x86_64' -o -name '*.sh' -o -perm -u+x \) \
+      ! -name '*.so*' ! -name '*.pck' ! -name '*.dll' ! -path '*/lib/*' ! -path '*/.*' 2>/dev/null | sort | while read -r f; do
+      grep -qF "|$f" "$MINE" && continue
+      n=$(basename "$f"); n=${n%.AppImage}; n=${n%.x86_64}; n=${n%.sh}
+      printf 'build\t%s\t%s\n' "$n" "$f"
+    done
+  done
+  if command -v flatpak >/dev/null; then
+    flatpak list --app --columns=application,name 2>/dev/null | while IFS=$'\t' read -r id name; do
+      f=$(flatpak info --show-location "$id" 2>/dev/null)/export/share/applications/$id.desktop
+      grep -q '^Categories=.*Game' "$f" 2>/dev/null && printf 'flatpak\t%s\t%s\n' "$name" "flatpak run $id"
+    done
+  fi
+  for f in /usr/share/applications/*.desktop "$HOME"/.local/share/applications/*.desktop; do
+    [ -f "$f" ] || continue
+    grep -q '^Categories=.*Game' "$f" || continue
+    grep -qi '^NoDisplay=true\|^Terminal=true' "$f" && continue
+    name=$(grep -m1 '^Name=' "$f" | cut -d= -f2-); cmd=$(grep -m1 '^Exec=' "$f" | cut -d= -f2- | sed 's/ *%[fFuUdDnNickvm]//g')
+    printf 'app\t%s\t%s\n' "$name" "$cmd"
+  done
+}
+
+stats_of() {  # name -> "N plays, M min"
+  awk -F'\t' -v n="$1" '$2==n{c++; s+=$3} END{ if(c) printf "%d× %dm", c, s/60 }' "$LOG"
+}
+fmt_time() { local s=$1; [ "$s" -ge 3600 ] && printf '%dh %02dm' $((s/3600)) $((s%3600/60)) || printf '%dm' $((s/60)); }
+
+play() {  # kind name cmd
+  local kind=$1 name=$2 cmd=$3 t0
+  t0=$(date +%s)
+  if [ "$kind" = term ]; then
+    if [ -n "${DISPLAY:-}" ] && [ -z "${TERMOS_GAME_INSIDE:-}" ]; then
+      setsid -f env -u TMUX -u TMUX_PANE TERMOS_GAME_INSIDE=1 xfce4-terminal --disable-server --hide-menubar --hide-toolbar \
+        --hide-scrollbar --fullscreen --title="TermOS game" -x bash -c "t0=\$(date +%s); $cmd; printf '%s\t%s\t%s\n' \"\$t0\" \"$name\" \"\$(( \$(date +%s) - t0 ))\" >> '$LOG'" >/dev/null 2>&1
+      return
+    fi
+    bash -c "$cmd"
+  else
+    # graphical games: in the background; time counted when they quit
+    ( cd "$(dirname "${cmd%% *}")" 2>/dev/null; case "$cmd" in /*.AppImage|/*.x86_64|/*.sh|/*) [ -x "${cmd%% *}" ] || chmod +x "${cmd%% *}" 2>/dev/null ;; esac
+      bash -c "$cmd" >/dev/null 2>&1
+      printf '%s\t%s\t%s\n' "$t0" "$name" "$(( $(date +%s) - t0 ))" >> "$LOG" ) &
+    disown; sleep 0.3; return
+  fi
+  printf '%s\t%s\t%s\n' "$t0" "$name" "$(( $(date +%s) - t0 ))" >> "$LOG"
+}
+
+banner() {
+  printf '%s' "$G"
+  cat <<'B'
+   ▄▀█ █▀█ █▀▀ ▄▀█ █▀▄ █▀▀
+   █▀█ █▀▄ █▄▄ █▀█ █▄▀ ██▄
+B
+  printf '%s' "$N"
+}
+
+pick() {
+  local list recent
+  list=$(all)
+  [ -z "$list" ] && { echo "No games yet: store (Games), sudo apt install bastet nsnake, or arcade add NAME CMD"; return 1; }
+  # recently played first (newest first), then the rest by kind
+  recent=$(tac "$LOG" | cut -f2 | awk '!s[$0]++' | head -5)
+  {
+    while read -r r; do awk -F'\t' -v n="$r" '$2==n{print "recent\t"$0; exit}' <<<"$list"; done <<<"$recent"
+    awk -F'\t' '{print $1"\t"$0}' <<<"$list"
+  } | awk -F'\t' '!s[$3]++' \
+    | while IFS=$'\t' read -r grp kind name cmd; do
+        case "$grp" in recent) lbl="★ recent " ;; term) lbl="terminal " ;; mine) lbl="yours    " ;; build) lbl="build    " ;; flatpak) lbl="flatpak  " ;; *) lbl="app      " ;; esac
+        printf '%s\t%s\t%s\t%s%-32s %s\n' "$kind" "$name" "$cmd" "$lbl" "${name:0:32}" "$(stats_of "$name")"
+      done \
+    | fzf --delimiter='\t' --with-nth=4 --reverse --no-sort --prompt='play > ' \
+          --header=$'Enter: play    Ctrl+A: add your own    Esc: close' \
+          --expect=ctrl-a --height=100% --info=inline
+}
+
+case "${1:-}" in
+  --window)
+    exec setsid -f env -u TMUX -u TMUX_PANE xfce4-terminal --disable-server --hide-menubar --hide-toolbar \
+      --title="TermOS Arcade" --geometry=90x30 -x termos-games ;;
+  add)
+    name=${2:-}; shift; [ $# -gt 0 ] && shift; cmd="$*"
+    [ -z "$name" ] && read -rp "  Name: " name
+    [ -z "$name" ] && exit 1
+    if [ -z "$cmd" ]; then
+      cmd=$(find "$HOME" -maxdepth 4 -type f \( -name '*.AppImage' -o -name '*.x86_64' -o -name '*.sh' -o -perm -u+x \) \
+              ! -path '*/.*' ! -path '*/node_modules/*' 2>/dev/null | fzf --reverse --prompt='file > ' --header='Pick the game to start (or Esc and type a command)')
+      [ -z "$cmd" ] && read -rp "  Command to start it: " cmd
+    fi
+    [ -z "$cmd" ] && exit 1
+    grep -v "^$name|" "$MINE" > "$MINE.new"; echo "$name|$cmd" >> "$MINE.new"; mv "$MINE.new" "$MINE"
+    echo "  Added ${G}$name${N} to the arcade."; exit 0 ;;
+  rm)
+    grep -q "^${2:-}|" "$MINE" || { echo "  None of yours is called ${2:-}."; exit 1; }
+    grep -v "^$2|" "$MINE" > "$MINE.new"; mv "$MINE.new" "$MINE"; echo "  Removed $2."; exit 0 ;;
+  stats)
+    echo; banner; echo
+    [ -s "$LOG" ] || { echo "  Nothing played yet."; exit 0; }
+    awk -F'\t' '{c[$2]++; s[$2]+=$3; t+=$3} END{for (n in c) printf "%d\t%s\t%d\n", s[n], n, c[n]; printf "%d\t__total\t0\n", t}' "$LOG" \
+      | sort -rn | while IFS=$'\t' read -r s n c; do
+          [ "$n" = __total ] && { tot=$s; continue; }
+          printf '  %-30s %3d plays  %8s\n' "$n" "$c" "$(fmt_time "$s")"
+        done
+    echo; echo "  ${Dm}Total: $(fmt_time "$(awk -F'\t' '{t+=$3} END{print t+0}' "$LOG")")${N}"; exit 0 ;;
+  "") ;;
+  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *)  # start one by command or name
+    l=$(all | awk -F'\t' -v q="$1" 'tolower($3)==tolower(q) || tolower($2)==tolower(q){print; exit}')
+    if [ -n "$l" ]; then IFS=$'\t' read -r kind name cmd <<<"$l"; play "$kind" "$name" "$cmd"; exit 0; fi
+    echo "  No game called $1. Type arcade to see them."; exit 1 ;;
+esac
+
+clear; echo; banner; echo
+out=$(pick) || exit 0
+key=$(head -1 <<<"$out"); sel=$(sed -n 2p <<<"$out")
+if [ "$key" = ctrl-a ]; then exec "$0" add; fi
+[ -z "$sel" ] && exit 0
+IFS=$'\t' read -r kind name cmd _ <<<"$sel"
+play "$kind" "$name" "$cmd"

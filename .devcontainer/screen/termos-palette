@@ -20,8 +20,20 @@ settings|quick settings: volume, Wi-Fi, Bluetooth ...
 store|find and install apps
 files|file manager
 music|music player
-games|terminal games
+games|TermOS Arcade: every game
+arcade|TermOS Arcade: every game
+arcade stats|your play time
 wifi|connect to Wi-Fi
+net|network and Bluetooth
+bt|Bluetooth devices
+clips|clipboard history
+screens|more than one screen: extend, mirror
+backup|back up your setup
+backup restore|restore a backup
+todo|your to-dos
+agenda|what's coming up
+theme new|make your own theme
+update-termos --check-now|is there a newer TermOS?
 notes|notifications so far
 shot|screenshot of the whole screen
 shot region|screenshot of a box you drag
@@ -45,7 +57,7 @@ EOT
   find "$HOME" -maxdepth 4 \( -name '.*' -prune \) -o -type f -print 2>/dev/null | head -4000 |
     while read -r f; do printf 'file:%s\t%sfile%s      %s\n' "$f" "$G" "$N" "${f/#$HOME/~}"; done
 }
-sel=$(entries | fzf --ansi --reverse --no-info --delimiter=$'\t' --with-nth=2 --prompt='  > ' \
+sel=$(entries | fzf --ansi --reverse --no-info --delimiter=$'\t' --with-nth=2 --tiebreak=begin,index --prompt='  > ' \
   --header=$'  apps, commands, settings, layouts, files' | cut -f1)
 [ -z "$sel" ] && exit 0
 kind=${sel%%:*}; val=${sel#*:}
@@ -56,10 +68,13 @@ case "$kind" in
   layout|cmd)
     [ "$kind" = layout ] && val="layout $val"
     case "$val" in
-      lock|saver|restart-termos|"wallpaper "*|"sounds "*|"shot"*|"layout "*|win|settings|store|files|music|games|wifi)
+      lock|saver|restart-termos|"wallpaper "*|"sounds "*|"shot"*|"layout "*|win|settings|store|files|music|games|arcade|wifi|net|bt|clips|screens)
         source /usr/local/share/termos/bashrc-block 2>/dev/null
-        case "$val" in settings|store|files|music|games|wifi|win) clear ;; esac
+        case "$val" in settings|store|files|music|games|arcade|wifi|win|net|bt|clips|screens) clear ;; esac
         eval "$val"; sleep 0.8 ;;
+      "theme new") source /usr/local/share/termos/bashrc-block 2>/dev/null; clear
+         read -rp "  Name: " tn; read -rp "  Colour (#RRGGBB or orange, teal, gold...): " tc
+         [ -n "$tn" ] && [ -n "$tc" ] && theme new "$tn" "$tc"; sleep 2 ;;
       *) source /usr/local/share/termos/bashrc-block 2>/dev/null; clear; eval "$val"
          echo; read -rsn1 -p "  ${D}any key to close${N}" ;;
     esac ;;

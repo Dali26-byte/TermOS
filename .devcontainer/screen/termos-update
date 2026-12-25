@@ -1,16 +1,111 @@
 #!/usr/bin/env bash
-# update-termos: newest TermOS screen and commands from GitHub, plus system updates.
-set -e
-REPO=https://github.com/Dali26-byte/TermOS
+# update-termos: move this TermOS to the newest release without reinstalling.
+#   update-termos              newest release: TermOS screen, commands, themes + Debian updates
+#   update-termos --check      print the newer version, if there is one (cached 6 hours; status bar)
+#   update-termos --check-now  ask GitHub now and say what it found
+#   update-termos --notes      what's new in the newest release
+#   update-termos --main       the newest code on main (for testers), not a release
+#   update-termos --no-system  skip the Debian package updates
+# Your files, themes, layouts and settings are kept. A copy of your setup is saved first.
+set -uo pipefail
+OWNER=Dali26-byte; REPO=TermOS
+API=https://api.github.com/repos/$OWNER/$REPO
+G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
+CACHE="$HOME/.cache/termos/update-check"
+
+mine() { cat /usr/local/share/termos/VERSION 2>/dev/null || { . /etc/os-release 2>/dev/null; echo "${VERSION_ID:-0}"; }; }
+newer() {  # is $1 newer than $2 ?
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]
+}
+latest() {  # tag of the newest release, like v1.5 (empty when offline)
+  curl -fsSL --max-time 8 "$API/releases/latest" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name",""))' 2>/dev/null
+}
+check() {  # prints e.g. 1.5 when there is something newer
+  mkdir -p "${CACHE%/*}"
+  local age=99999
+  [ -f "$CACHE" ] && age=$(( $(date +%s) - $(stat -c %Y "$CACHE") ))
+  if [ "${1:-}" = now ]; then
+    t=$(latest); [ -n "$t" ] && echo "${t#v}" > "$CACHE"
+  elif [ "$age" -ge 21600 ]; then
+    # the status bar asks every few seconds: ask GitHub at most every 6 hours, in the background
+    touch "$CACHE"
+    ( t=$(latest); [ -n "$t" ] && echo "${t#v}" > "$CACHE" ) >/dev/null 2>&1 &
+  fi
+  v=$(cat "$CACHE" 2>/dev/null); [ -n "$v" ] && newer "$v" "$(mine)" && echo "$v"
+  return 0
+}
+notes() {
+  curl -fsSL --max-time 8 "$API/releases/latest" 2>/dev/null | python3 -c '
+import json,sys
+r=json.load(sys.stdin); b=r.get("body","")
+print(r.get("name","")); print()
+# only the "New in" part
+out=[]; on=False
+for l in b.splitlines():
+    if l.startswith("New in"): on=True
+    elif l.startswith("Earlier"): break
+    if on: out.append(l)
+print("\n".join(out) or b)' 2>/dev/null || echo "Couldn't reach GitHub."
+}
+
+case "${1:-}" in
+  --check) check; exit 0 ;;
+  --check-now)
+    v=$(check now); m=$(mine)
+    if [ -n "$v" ]; then echo "  ${G}TermOS $v is out${N} (you have $m). Type update-termos to get it."
+    elif [ -s "$CACHE" ]; then echo "  You have the newest TermOS ($m)."
+    else echo "  Couldn't reach GitHub. Check the network and try again."; fi
+    exit 0 ;;
+  --notes) notes; exit 0 ;;
+esac
+SYSTEM=1; REF=""
+for a in "$@"; do case "$a" in --no-system) SYSTEM=0 ;; --main) REF=main ;; esac; done
+
 if [ -n "${CODESPACES:-}" ] && [ -d /workspaces/TermOS/.git ]; then
   cd /workspaces/TermOS && git pull --ff-only && bash .devcontainer/setup.sh
-else
-  echo ">> Getting the newest TermOS..."
-  T=$(mktemp -d)
-  curl -fsSL "$REPO/archive/refs/heads/main.tar.gz" | tar xz -C "$T"
-  bash "$T"/TermOS-main/.devcontainer/install-files.sh
-  rm -rf "$T"
-  echo ">> System updates..."
+  exit
+fi
+if [ -z "$REF" ]; then
+  echo ">> Looking for the newest TermOS..."
+  REF=$(latest)
+  [ -z "$REF" ] && { echo "Couldn't reach GitHub. Check the network (wifi) and try again."; exit 1; }
+  v=${REF#v}
+  if ! newer "$v" "$(mine)"; then
+    echo "   You have the newest TermOS ($(mine))."
+  else
+    echo "   ${G}TermOS $v${N} (you have $(mine))"; echo
+    notes | sed 's/^/   /' | head -40; echo
+    read -rp "   Update now? [Y/n] " a; [ "$a" = n ] && exit 0
+  fi
+fi
+if [ -z "${v:-}" ] || newer "${v:-0}" "$(mine)" || [ "$REF" = main ]; then
+  termos-backup to "$HOME" >/dev/null 2>&1 && echo ">> Your setup is backed up in ~/ first."
+  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  echo ">> Downloading TermOS ($REF)..."
+  if [ "$REF" = main ]; then URL=https://github.com/$OWNER/$REPO/archive/refs/heads/main.tar.gz
+  else URL=https://github.com/$OWNER/$REPO/archive/refs/tags/$REF.tar.gz; fi
+  curl -fsSL "$URL" | tar xz -C "$T" || { echo "Download failed."; exit 1; }
+  src=$(ls -d "$T"/*/ | head -1)
+  # new packages a release needs (listed in the ISO package list)
+  if [ -f "$src/iso/config/package-lists/termos.list.chroot" ] && command -v apt-get >/dev/null; then
+    want=$(grep -v '^\s*#' "$src/iso/config/package-lists/termos.list.chroot" | tr ' ' '\n' | grep . | sort -u)
+    miss=$(comm -23 <(echo "$want") <(dpkg-query -W -f '${Package}\n' 2>/dev/null | sort -u) | grep -v '^live-\|^user-setup$')
+    if [ -n "$miss" ]; then
+      echo ">> New packages: $(echo $miss)"
+      sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $miss
+    fi
+  fi
+  echo ">> Installing the new TermOS files..."
+  bash "$src/.devcontainer/install-files.sh" || { echo "Install failed; nothing else was changed."; exit 1; }
+  # the release's own system pieces (greeter, version name)
+  [ -x "$src/.devcontainer/screen/termos-greeter" ] && sudo termos-greeter --install >/dev/null 2>&1
+  [ "$REF" != main ] && sudo sed -i "s/^\(PRETTY_NAME=\"TermOS\) [0-9.]*\"/\1 ${REF#v}\"/; s/^VERSION_ID=\"[0-9.]*\"/VERSION_ID=\"${REF#v}\"/; s/^VERSION=\"[0-9.]*/VERSION=\"${REF#v}/" /usr/lib/os-release 2>/dev/null
+  rm -f "$CACHE"; tmux -L termos refresh-client -S 2>/dev/null
+  termos-notify "TermOS updated" "Now on $(mine). Type restart-termos to load it." normal >/dev/null 2>&1
+fi
+if [ "$SYSTEM" = 1 ] && command -v apt-get >/dev/null && [ -z "${CODESPACES:-}" ]; then
+  echo ">> Debian updates..."
   sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y upgrade
+  command -v flatpak >/dev/null && flatpak update -y --noninteractive 2>/dev/null
 fi
 echo ">> Done. Type  source ~/.bashrc && restart-termos  to load it."

@@ -23,14 +23,16 @@ cat <<HELP
   ${G}Apps${N}
   open              searchable list of apps      open <name>   start one (open firefox)
   win               list open apps, bring one to the front
-  files             file manager with picture previews
+  files             file manager in your theme colours (Super+E; also a pane: pane files)
   music             music player with a visualiser (songs go in ~/Music)
-  games             pick a terminal game
+  games / arcade    TermOS Arcade: terminal games, your own builds, Flatpak games (Super+G)
+                    arcade add NAME CMD   add yours     arcade stats   play time
   store             app store: picks by category, every Debian app, Flathub
   Alt+Space         palette: search apps, commands, layouts and files at once
 
   ${G}Look${N}
   theme             change colours (theme blue, theme amber ...)
+  theme new NAME #ff8c3a   make your own theme from one colour      theme rm NAME
   clock             change the clock: digital analog dots big binary words minimal
   layout            switch the screen: classic (animations) or dex (sci-fi system panels)
   layout save NAME  save the panes and the apps in them   layout NAME  open it again
@@ -44,12 +46,18 @@ cat <<HELP
 
   ${G}System${N}
   wifi              pick a Wi-Fi network and connect
+  net / bt          network and Bluetooth panel: Wi-Fi, airplane mode, pair devices (Super+N)
+  screens           more than one screen: extend, mirror, only one (Super+P)
+  clips             clipboard history (Alt+V or Super+V)
+  todo              to-dos: todo add buy milk, todo done 1     (in ~/notes/todo.md)
+  agenda            plans: agenda add fri 18:00 Dinner         (in ~/notes/agenda.md)
+  backup            back up your setup to one file: backup, backup to DIR, backup restore
   lock              lock the screen
   shot              screenshot (shot region, shot window, shot pane, shot 5 = in 5 s)
   notes             notifications so far       dnd   do not disturb on/off
-  update-termos     get the newest TermOS and system updates
-  save-setup        keep your files and settings on the USB (live USB only)
-  install-termos    put TermOS on this computer's disk
+  update-termos     move to the newest TermOS release, keeping your files (UPD on the bar = one is out)
+  save-setup        keep your files and settings on the USB (save-setup status / reset)
+  install-termos    install TermOS on this computer's disk, in a few questions
   restart-termos    rebuild the screen       exit-termos   close the desktop
   sudo apt install <app>   add more apps
 

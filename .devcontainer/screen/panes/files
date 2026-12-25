@@ -1,0 +1,3 @@
+#!/bin/sh
+# TermOS pane: your files (ranger, in the theme colour). q leaves it, it comes back.
+exec termos-files --pane

@@ -1,14 +1,53 @@
 #!/usr/bin/env bash
-# save-setup: on a TermOS live USB, make a "persistence" partition in the
-# free space at the end of the stick, so files and settings survive reboots.
-set -euo pipefail
+# save-setup: on a TermOS live USB, keep your files and settings after a reboot.
+#   save-setup           make a "persistence" partition in the free space on the stick
+#   save-setup status    is this USB saving changes? how much room is left?
+#   save-setup reset     start fresh: wipe what was saved and restart (the partition stays)
+#   save-setup --hint    (session) one reminder that changes vanish, on a live USB that isn't saving
+# TermOS itself is never touched; only the free space after it.
+set -uo pipefail
+G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
 M=$(findmnt -no SOURCE /run/live/medium 2>/dev/null || true)
-if [ -z "$M" ]; then echo "This only works when TermOS runs from a live USB."; exit 1; fi
-if grep -qw persistence /proc/cmdline && [ -d /run/live/persistence ] && [ -n "$(ls -A /run/live/persistence 2>/dev/null)" ]; then
-  echo "Already saving: your files and settings are kept on this USB."; exit 0
-fi
+live() { [ -n "$M" ]; }
+saving() { grep -qw persistence /proc/cmdline && findmnt -rno TARGET 2>/dev/null | grep -q '^/run/live/persistence/'; }
+pdir() { findmnt -rno TARGET 2>/dev/null | grep -m1 '^/run/live/persistence/'; }
+disk() { echo "/dev/$(lsblk -no PKNAME "$M" 2>/dev/null | head -1)"; }
+
+case "${1:-}" in
+  status)
+    if ! live; then echo "  TermOS is installed on this disk: everything is kept already."; exit 0; fi
+    if saving; then
+      p=$(pdir); echo "  ${G}Saving${N}: your files and settings are kept on this USB."
+      df -h "$p" | awk 'NR==2{printf "  Room: %s used of %s, %s free\n", $3, $2, $4}'
+    elif lsblk -no LABEL "$(disk)" 2>/dev/null | grep -qx persistence; then
+      echo "  This USB has a save partition, but this boot isn't using it. Reboot and pick Start TermOS."
+    else
+      echo "  ${D}Not saving${N}: changes vanish when you turn off. Type save-setup to keep them."
+    fi
+    exit 0 ;;
+  --hint)
+    live && ! saving || exit 0
+    [ -f "$HOME/.cache/termos/persist-hinted" ] && exit 0
+    mkdir -p "$HOME/.cache/termos"; touch "$HOME/.cache/termos/persist-hinted"
+    termos-notify "Running from USB" "Changes vanish when you turn off. Type save-setup to keep your files." normal >/dev/null 2>&1
+    exit 0 ;;
+  reset)
+    live && saving || { echo "  Only on a live USB that is saving changes."; exit 1; }
+    p=$(pdir)
+    echo "  This deletes everything saved on the USB (files, settings, installed apps)."
+    echo "  The computer restarts straight after, so save anything open first."
+    read -rp "  Type yes to wipe it: " ok; [ "$ok" = yes ] || { echo "  Cancelled."; exit 0; }
+    # empty the save partition (keep its settings file) and restart before anything is written back
+    sudo find "$p" -mindepth 1 -maxdepth 1 ! -name persistence.conf ! -name lost+found -exec rm -rf {} + 2>/dev/null
+    sync; echo "  Wiped. Restarting..."; sleep 1; sudo systemctl reboot ;;
+  ""|now) ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac
+
+live || { echo "This only works when TermOS runs from a live USB."; exit 1; }
+if saving; then echo "Already saving: your files and settings are kept on this USB."; exit 0; fi
 case "$M" in /dev/sr*) echo "TermOS is running from a CD/DVD, which can't save changes."; exit 1 ;; esac
-DISK=/dev/$(lsblk -no PKNAME "$M" | head -1)
+DISK=$(disk)
 [ "$DISK" = /dev/ ] && { echo "Couldn't find the USB stick."; exit 1; }
 if lsblk -no LABEL "$DISK" | grep -qx persistence; then
   echo "This USB already has a persistence partition. Reboot and it will be used."; exit 0
@@ -17,16 +56,24 @@ FREE=$(sudo parted -s -m "$DISK" unit MiB print free | awk -F: '$5=="free;" || $
 read -r START SIZE <<<"$FREE"
 SIZE=${SIZE%.*}; START=${START%.*}
 if [ -z "${SIZE:-}" ] || [ "$SIZE" -lt 512 ]; then
-  echo "Not enough free space on the USB (need at least 512 MB after TermOS)."; exit 1
+  echo "Not enough free space on the USB (need at least 512 MB after TermOS)."
+  echo "Tip: write TermOS to a bigger stick (8 GB or more) and run save-setup again."; exit 1
 fi
-echo "USB stick: $DISK ($(lsblk -dno SIZE "$DISK")), free space at the end: ${SIZE} MB"
+echo "USB stick: $DISK ($(lsblk -dno SIZE "$DISK")), free space at the end: $((SIZE/1024)).$(( (SIZE%1024)*10/1024 )) GB"
+read -rp "How much to use, in GB? [all] " want
+END=100%
+if [[ "$want" =~ ^[0-9]+$ ]] && [ "$want" -gt 0 ]; then
+  [ $((want*1024)) -lt "$SIZE" ] && END="$((START + 1 + want*1024))MiB"
+fi
 echo "This makes a new partition in that free space. TermOS itself is not touched."
 read -rp "Type yes to continue: " ok; [ "$ok" = yes ] || { echo "Cancelled."; exit 0; }
-sudo parted -s "$DISK" mkpart primary ext4 "$((START+1))MiB" 100%
+sudo parted -s "$DISK" mkpart primary ext4 "$((START+1))MiB" "$END" || { echo "Couldn't make the partition."; exit 1; }
 sudo partprobe "$DISK" 2>/dev/null || true; sleep 2
-PART=$(lsblk -lnpo NAME "$DISK" | tail -1)
+PART=$(lsblk -lnpo NAME,LABEL "$DISK" | awk 'NF==1{p=$1} END{print p}')
+[ -z "$PART" ] && PART=$(lsblk -lnpo NAME "$DISK" | tail -1)
 sudo mkfs.ext4 -q -F -L persistence "$PART"
 T=$(mktemp -d); sudo mount "$PART" "$T"
 echo "/ union" | sudo tee "$T/persistence.conf" >/dev/null
 sudo umount "$T"; rmdir "$T"
-echo "Done. Reboot and pick Start TermOS: from then on your files and settings are kept."
+echo "${G}Done.${N} Reboot and pick Start TermOS: from then on your files and settings are kept."
+echo "Type save-setup status any time to see how much room is left."

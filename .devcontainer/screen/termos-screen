@@ -11,7 +11,7 @@ export PATH="$PATH:/usr/games"
 export TZ=Asia/Kolkata
 case "$(locale charmap 2>/dev/null)" in UTF-8) ;; *) export LANG=C.UTF-8; unset LC_ALL ;; esac
 T="tmux -u -L termos -f /usr/local/share/termos/tmux.conf"
-TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+TH=$(termos-theme base 2>/dev/null || echo green)
 case "$TH" in
   blue)   MC=blue;    CC=4; ACC="#5ab4ff" ;;
   amber)  MC=yellow;  CC=3; ACC="#ffb000" ;;
@@ -22,6 +22,7 @@ case "$TH" in
   white)  MC=white;   CC=7; ACC="#ffffff" ;;
   *)      MC=green;   CC=2; ACC="#5affaf" ;;
 esac
+ACC=$(termos-theme accent 2>/dev/null || echo "$ACC")   # your own themes keep their exact colour
 mkdir -p "$HOME/.cache/termos"
 loop() { printf "while :; do %s 2>>\"\$HOME/.cache/termos/panes.log\"; sleep 1; done" "$1"; }
 
@@ -66,6 +67,23 @@ build_dex() {
   $T split-window -v -l 30% -t "$sh" "$(loop "termos-dex files $sh")"
   $T select-pane -t "$sh"
 }
+
+# An extra screen (termos-monitors): its own session, status bar and workspaces:
+# your shell on the left, the clock and the system graph on the right.
+if [ "${1:-}" = --monitor ]; then
+  M="mon-$(echo "${2:-2}" | tr -c 'A-Za-z0-9_-\n' '_')"
+  if ! $T has-session -t "$M" 2>/dev/null; then
+    sleep 0.5
+    W=$(tput cols); H=$(tput lines)
+    $T new-session -d -s "$M" -x "$W" -y "$H" "while :; do bash -i; done"
+    sh=$($T display -p -t "$M" '#{pane_id}')
+    clk=$($T split-window -h -l 34% -t "$sh" -P -F '#{pane_id}' "$(loop 'termos-clock')")
+    $T split-window -v -l 60% -t "$clk" "$(loop 'termos-sysgraph')"
+    $T set -t "$M" status-left " #[bold,fg=$ACC]TermOS#[default]  ${2:-} "
+    $T select-pane -t "$sh"
+  fi
+  exec $T attach -t "$M"
+fi
 
 if [ "${1:-}" = --switch ]; then
   case "${2:-}" in dex) NEW=dex ;; classic) NEW=termos ;; *) echo "layouts: classic dex"; exit 1 ;; esac

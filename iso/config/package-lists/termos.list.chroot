@@ -103,3 +103,8 @@ nano
 less
 bash-completion
 iputils-ping
+
+# --- 1.5: disk installer (copies this system, installs GRUB for UEFI and BIOS) ---
+squashfs-tools dosfstools grub-efi-amd64-bin grub-pc-bin grub2-common efibootmgr os-prober
+# --- 1.5: more arcade games ---
+freesweep tint petris

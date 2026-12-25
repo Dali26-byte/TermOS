@@ -62,6 +62,14 @@
     <keybind key="XF86AudioMute"><action name="Execute"><command>sh -c "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle || amixer -q set Master toggle; tmux -L termos refresh-client -S"</command></action></keybind>
     <keybind key="XF86MonBrightnessUp"><action name="Execute"><command>brightnessctl -q set +10%</command></action></keybind>
     <keybind key="XF86MonBrightnessDown"><action name="Execute"><command>brightnessctl -q set 10%-</command></action></keybind>
+    <!-- 1.5: clipboard history, screens, network, files, arcade -->
+    <keybind key="A-v"><action name="Execute"><command>termos-clip --float</command></action></keybind>
+    <keybind key="W-v"><action name="Execute"><command>termos-clip --float</command></action></keybind>
+    <keybind key="W-p"><action name="Execute"><command>termos-monitors --float</command></action></keybind>
+    <keybind key="XF86Display"><action name="Execute"><command>termos-monitors --float</command></action></keybind>
+    <keybind key="W-n"><action name="Execute"><command>termos-net --float</command></action></keybind>
+    <keybind key="W-e"><action name="Execute"><command>termos-files --window</command></action></keybind>
+    <keybind key="W-g"><action name="Execute"><command>termos-games --window</command></action></keybind>
     <keybind key="A-F4"><action name="Close"/></keybind>
     <keybind key="A-F9"><action name="Iconify"/></keybind>
     <keybind key="A-F10"><action name="ToggleMaximize"/></keybind>
@@ -111,6 +119,12 @@
       <maximized>yes</maximized>
     </application>
     <!-- the TermOS screen itself: no frame, full screen, always underneath -->
+    <!-- the TermOS screen on an extra monitor (termos-monitors) -->
+    <application class="Xfce4-terminal" title="TermOS · *">
+      <decor>no</decor>
+      <layer>below</layer>
+      <skip_taskbar>yes</skip_taskbar>
+    </application>
     <application class="Xfce4-terminal" title="TermOS">
       <decor>no</decor>
       <maximized>yes</maximized>

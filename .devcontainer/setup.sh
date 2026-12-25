@@ -12,7 +12,8 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   firefox-esr mousepad thunar ristretto mpv htop x11-utils \
   cmus cava ranger w3m-img bastet vitetris nsnake 2048 ninvaders moon-buggy pacman4console nudoku greed \
   tmux neofetch libcurses-perl python3 iputils-ping tty-clock cmatrix cbonsai libaa-bin curl ca-certificates \
-  dunst libnotify-bin maim slop xclip xdotool inotify-tools alsa-utils xdg-utils
+  dunst libnotify-bin maim slop xclip xdotool inotify-tools alsa-utils xdg-utils \
+  freesweep tint petris
 
 # pipes.sh (not packaged in Debian 12)
 sudo curl -fsSL -o /usr/local/bin/pipes.sh \

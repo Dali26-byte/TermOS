@@ -809,7 +809,14 @@ def theme():
         t = open(os.path.expanduser("~/.config/termos/theme")).read().strip()
     except OSError:
         t = "green"
-    return THEMES.get(t, THEMES["green"])
+    if t in THEMES:
+        return THEMES[t]
+    try:  # one of your own themes: 8-colour name from the nearest built-in, exact accent
+        base = subprocess.run(["termos-theme", "base", t], capture_output=True, text=True).stdout.strip()
+        acc = subprocess.run(["termos-theme", "accent", t], capture_output=True, text=True).stdout.strip()
+        return (THEMES.get(base, THEMES["green"])[0], acc or THEMES["green"][1])
+    except OSError:
+        return THEMES["green"]
 
 
 def loop(cmd):

@@ -23,6 +23,7 @@ elif command -v amixer >/dev/null; then
   v=$(amixer get Master 2>/dev/null | grep -o '[0-9]*%' | head -1); [ -n "$v" ] && out+=("VOL $v")
 fi
 out+=("RAM $(free -m | awk '/^Mem:/{printf "%.1f/%.1fG", $3/1024, $2/1024}')")
+u=$(termos-update --check 2>/dev/null); [ -n "$u" ] && out+=("UPD $u")
 n=$(termos-notify --count 2>/dev/null)
 if [ "$(dunstctl is-paused 2>/dev/null)" = true ]; then out+=("DND${n:+ $n}")
 elif [ -n "$n" ]; then out+=("BELL $n"); fi

@@ -8,7 +8,7 @@ if [ "${1:-}" != --inside ]; then
   exec $RUN env -u TMUX -u TMUX_PANE xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar \
     --fullscreen --title="TermOS saver" -x termos-saver --inside
 fi
-TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+TH=$(termos-theme base 2>/dev/null || echo green)
 case "$TH" in blue) MC=blue;; amber) MC=yellow;; purple|pink) MC=magenta;; red) MC=red;; cyan) MC=cyan;; white) MC=white;; *) MC=green;; esac
 tput civis
 picks=("cmatrix -s -b -C $MC")

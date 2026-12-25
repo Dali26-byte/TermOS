@@ -8,7 +8,7 @@ G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
 mkdir -p "$HOME/.config/termos"; touch "$HOME/.config/termos/welcomed"
 page() {
   clear; echo; sed 's/\${c1}//' /usr/local/share/termos/termos-logo.txt | sed "s/^/   $G/;s/$/$N/"
-  echo; echo "   ${G}$1${N}   ${D}($2 of 6)${N}"; echo
+  echo; echo "   ${G}$1${N}   ${D}($2 of 7)${N}"; echo
   cat | sed 's/^/   /'
   echo; read -rsn1 -p "   ${D}any key: next    q: skip the tour${N}" k </dev/tty; [ "$k" = q ] && exit 0
 }
@@ -44,10 +44,17 @@ ${G}Super+1..4${N}      workspaces              ${G}Super+arrows${N}   move an a
 ${G}layout coding${N}   a ready-made workspace  ${G}layout save NAME${N}  save your own
 ${G}PrtSc${N}           screenshot              right-click a pane for everything else
 EOT
-page "Keeping TermOS" 6 <<EOT
+page "New in 1.5" 6 <<EOT
+${G}Alt+V${N}           clipboard history       ${G}Super+P${N}   a second screen
+${G}Super+N${N}         Wi-Fi and Bluetooth     ${G}Super+E${N}   files     ${G}Super+G${N}   arcade
+${G}todo${N} / ${G}agenda${N}   to-dos and plans (the ${G}today${N} pane shows them)
+${G}theme new sunset orange${N}   your own theme from one colour
+${G}backup${N}          your whole setup in one file
+EOT
+page "Keeping TermOS" 7 <<EOT
 ${G}save-setup${N}      on a live USB: keep your files and settings after a reboot
-${G}install-termos${N}  put TermOS on this computer's disk
-${G}update-termos${N}   get the newest TermOS
+${G}install-termos${N}  install TermOS on this computer's disk (a few questions)
+${G}update-termos${N}   move to the newest release, keeping everything (UPD on the bar)
 ${G}help-termos${N}     every command, any time (or press ${G}Alt+H${N})
 EOT
 clear

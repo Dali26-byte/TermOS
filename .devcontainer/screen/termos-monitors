@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# termos-monitors: more than one screen.  `screens`, Super+P, or Quick settings > Screens.
+#   screens               pick: extend, mirror, only this screen, only the other one, arrange
+#   screens list          the screens and where they are
+#   screens extend [left|right|above|below]   use the other screen too (right by default)
+#   screens mirror        show the same on all
+#   screens only [OUTPUT] just one screen (the built-in one by default)
+#   screens --watch       (session) notice a screen plugged in or out, keep the choice you made
+# Every extra screen gets its own TermOS screen: its own status bar and its own
+# workspaces (Alt+1..4 there), with your shell, a clock and the system graph.
+CFG="$HOME/.config/termos/monitors"
+mkdir -p "${CFG%/*}"
+X="xrandr --current"
+
+outputs()   { $X 2>/dev/null | awk '/ connected/{print $1}'; }
+primary()   { $X 2>/dev/null | awk '/ connected primary/{print $1; exit}'; outputs | head -1 | grep . ; }
+active()    { $X 2>/dev/null | awk '/ connected/ && $0 ~ /[0-9]+x[0-9]+\+[0-9]+\+[0-9]+/ {print $1}'; }
+geom_of()   { $X 2>/dev/null | awk -v o="$1" '$1==o{for(i=2;i<=NF;i++) if($i ~ /^[0-9]+x[0-9]+\+[0-9]+\+[0-9]+$/){print $i; exit}}'; }
+builtin()   { outputs | grep -m1 -E '^(eDP|LVDS|DSI)' || primary | head -1; }
+count()     { active | wc -l; }
+main_out()  { primary | head -1; }
+# screens that show their own picture: on, not the main one, and not mirroring it (same origin)
+extras()    { local m mg; m=$(main_out); mg=$(geom_of "$m"); for o in $(active); do
+                [ "$o" = "$m" ] && continue; g=$(geom_of "$o"); [ "${g#*+}" = "${mg#*+}" ] && continue; echo "$o"; done; }
+
+list() {
+  local p; p=$(main_out)
+  for o in $(outputs); do
+    g=$(geom_of "$o"); best=$($X 2>/dev/null | awk -v o="$o" '$1==o{f=1; next} f && /^ /{print $1; exit} f && !/^ /{exit}')
+    printf '%-10s %-18s %s%s\n' "$o" "${g:-off}" "best ${best:-?}" "$([ "$o" = "$p" ] && echo '  (main)')"
+  done
+}
+
+save() { printf '%s\n' "$*" > "$CFG"; }
+
+# --- the TermOS screen on each extra monitor ---
+term_title() { echo "TermOS · $1"; }
+screens_up() {
+  local ex; ex=$(extras)
+  for o in $ex; do
+    g=$(geom_of "$o"); [ -z "$g" ] && continue
+    read -r w h x y <<<"$(echo "$g" | tr 'x+' '  ')"
+    if ! wmctrl -l 2>/dev/null | grep -qF "$(term_title "$o")"; then
+      setsid -f xfce4-terminal --disable-server --hide-menubar --hide-toolbar --hide-scrollbar --hide-borders \
+        --geometry "+$x+$y" --title="$(term_title "$o")" -x termos-screen --monitor "$o" >/dev/null 2>&1
+      for _ in 1 2 3 4 5 6 7 8 9 10; do wmctrl -l | grep -qF "$(term_title "$o")" && break; sleep 0.3; done
+    fi
+    wmctrl -r "$(term_title "$o")" -b remove,maximized_vert,maximized_horz 2>/dev/null
+    wmctrl -r "$(term_title "$o")" -e "0,$x,$y,$w,$h" 2>/dev/null
+    wmctrl -r "$(term_title "$o")" -b add,maximized_vert,maximized_horz 2>/dev/null
+  done
+  # screens that went away (or now mirror the main one): close their TermOS screen
+  # (their shells and apps stay in tmux)
+  wmctrl -l 2>/dev/null | grep -o 'TermOS · [A-Za-z0-9_-]*' | while read -r _ _ o; do
+    grep -qx "$o" <<<"$ex" && continue
+    wmctrl -c "$(term_title "$o")" 2>/dev/null
+  done
+  tmux -L termos refresh-client -S 2>/dev/null
+}
+
+apply() {  # mode [where|output]
+  local main other mode=$1 arg=${2:-}
+  main=$(main_out); other=$(outputs | grep -vx "$main" | head -1)
+  case "$mode" in
+    extend)
+      [ -z "$other" ] && { echo "Only one screen is plugged in."; return 1; }
+      case "${arg:-right}" in left) pos=--left-of ;; above) pos=--above ;; below) pos=--below ;; *) pos=--right-of; arg=right ;; esac
+      xrandr --output "$main" --auto --primary --output "$other" --auto "$pos" "$main" || return 1
+      save extend "$arg" ;;
+    mirror)
+      [ -z "$other" ] && { echo "Only one screen is plugged in."; return 1; }
+      # the biggest size both screens can show
+      m=$(comm -12 <(xrandr | awk -v o="$main" '$1==o{f=1;next} f&&/^ /{print $1} f&&!/^ /{f=0}' | sort -u) \
+                   <(xrandr | awk -v o="$other" '$1==o{f=1;next} f&&/^ /{print $1} f&&!/^ /{f=0}' | sort -u) \
+          | sort -t x -k1,1nr -k2,2nr | head -1)
+      [ -z "$m" ] && { echo "These screens have no size in common."; return 1; }
+      xrandr --output "$main" --mode "$m" --primary --output "$other" --mode "$m" --same-as "$main" || return 1
+      save mirror ;;
+    only)
+      local keep=${arg:-$(builtin)}
+      outputs | grep -qx "$keep" || { echo "No screen called $keep."; return 1; }
+      args=(--output "$keep" --auto --primary)
+      for o in $(outputs | grep -vx "$keep"); do args+=(--output "$o" --off); done
+      xrandr "${args[@]}" || return 1
+      save only "$keep" ;;
+    *) return 1 ;;
+  esac
+  sleep 1; screens_up
+  termos-notify "Screens" "$(active | wc -l) screen(s): $mode${arg:+ $arg}" low >/dev/null 2>&1
+}
+
+watch() {
+  mkdir -p "$HOME/.cache/termos"; exec 9>"$HOME/.cache/termos/monitors.lock"; flock -n 9 || exit 0
+  local was now n=0
+  was=$(xrandr 2>/dev/null | awk '/ connected/{print $1}' | sort | tr '\n' ' ')
+  screens_up
+  while sleep 3; do
+    n=$((n+1))
+    # a full probe every 15 s (cheap one in between) notices hot-plugs on every driver
+    if [ $((n % 5)) = 0 ]; then now=$(xrandr 2>/dev/null | awk '/ connected/{print $1}' | sort | tr '\n' ' ')
+    else now=$(outputs | sort | tr '\n' ' '); fi
+    [ "$now" = "$was" ] && continue
+    if [ "$(wc -w <<<"$now")" -gt "$(wc -w <<<"$was")" ]; then
+      mode=""; arg=""; [ -f "$CFG" ] && read -r mode arg < "$CFG"
+      case "${mode:-extend}" in only) apply extend right ;; *) apply "${mode:-extend}" ${arg:-} ;; esac
+      termos-notify "Screen plugged in" "Super+P to mirror, extend or pick one." low >/dev/null 2>&1
+    else
+      xrandr --auto 2>/dev/null; sleep 1; screens_up
+      termos-notify "Screen unplugged" "Back to $(count) screen(s)." low >/dev/null 2>&1
+    fi
+    was=$now
+  done
+}
+
+menu() {
+  local o; o=$(outputs | wc -l)
+  if [ "$o" -lt 2 ]; then
+    echo; echo "  One screen: $(list)"; echo; echo "  Plug in another screen and press Super+P again."; read -rsn1 -t 5; return
+  fi
+  c=$(printf '%s\n' "Extend to the right" "Extend to the left" "Extend above" "Extend below" "Mirror" \
+        $(outputs | sed 's/^/Only:/') "Done" \
+      | fzf --reverse --no-info --prompt='screens > ' --height=100% --header="$(list)")
+  case "$c" in
+    "Extend to the right") apply extend right ;; "Extend to the left") apply extend left ;;
+    "Extend above") apply extend above ;; "Extend below") apply extend below ;;
+    Mirror) apply mirror ;; Only:*) apply only "${c#Only:}" ;;
+  esac
+}
+
+case "${1:-}" in
+  ""|menu) menu ;;
+  --float) exec termos-dock float "termos-monitors menu" 70x16 "Screens" ;;
+  list) list ;;
+  count) count ;;
+  extend|mirror|only) apply "$@" ;;
+  up) screens_up ;;
+  --watch) watch ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

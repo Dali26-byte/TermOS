@@ -1,4 +1,30 @@
 #!/usr/bin/env bash
-# files: ranger file manager with picture previews.
-exec ranger --cmd='set preview_images true' --cmd='set preview_images_method w3m' \
-  --cmd='set draw_borders both' "$@"
+# files: ranger file manager in the TermOS colours, with picture previews.
+#   files            here, in this terminal
+#   files DIR        start in DIR
+#   files --window   in its own window (Super+E)
+#   files --pane     the plugin pane (right-click a pane > Show in this pane > files)
+# Keys: Enter open, h/j/k/l move, Space select, yy copy, dd cut, pp paste, X open with the default app,
+#       W a terminal here, gp/gs/gD/gd Pictures/Screenshots/Downloads/Documents, q quit.
+S=/usr/local/share/termos/ranger
+R="$HOME/.config/ranger"
+# first run: TermOS's ranger setup (yours wins once you have one)
+if [ -d "$S" ]; then
+  mkdir -p "$R/colorschemes"
+  [ -f "$R/rc.conf" ] || cp "$S/rc.conf" "$R/rc.conf"
+  cp -n "$S/colorschemes/termos.py" "$R/colorschemes/termos.py" 2>/dev/null
+  # keep the colour scheme current with TermOS updates
+  cmp -s "$S/colorschemes/termos.py" "$R/colorschemes/termos.py" || cp "$S/colorschemes/termos.py" "$R/colorschemes/termos.py"
+fi
+case "${1:-}" in
+  --window)
+    shift
+    exec setsid -f env -u TMUX -u TMUX_PANE xfce4-terminal --disable-server --hide-menubar --hide-toolbar \
+      --title="Files" -x termos-files "${@:-$HOME}" ;;
+  --pane)
+    # in a pane: no picture previews (they draw over the other panes) and back after quitting
+    cd "$HOME" || exit
+    while :; do ranger --cmd='set preview_images false' --cmd='set column_ratios 1,2'; sleep 0.5; done ;;
+esac
+command -v ranger >/dev/null || { echo "ranger isn't installed: sudo apt install ranger"; exit 1; }
+exec ranger "$@"

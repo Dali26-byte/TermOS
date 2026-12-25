@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# termos-net: network and Bluetooth panel.  `net`, or Quick settings > Network / Bluetooth.
+#   termos-net            the panel (Wi-Fi, wired, airplane mode, Bluetooth devices)
+#   termos-net bt         straight to Bluetooth
+#   termos-net --float    in a window on top
+if [ "${1:-}" = --float ]; then exec termos-dock float "termos-net ${2:-}" 76x24 "Network"; fi
+G=$'\e[1;92m'; D=$'\e[2m'; N=$'\e[0m'
+pick() { fzf --reverse --no-info --prompt="$1 > " --height=100% --header="${2:-Enter: choose   Esc: back}" "${@:3}"; }
+has_nm() { command -v nmcli >/dev/null && nmcli -t general status >/dev/null 2>&1; }
+has_bt() { command -v bluetoothctl >/dev/null && timeout 3 bluetoothctl list 2>/dev/null | grep -q .; }
+wait_key() { read -rsn1 -t "${1:-3}" -p "  ${D}any key${N}"; echo; }
+
+wifi_line() {
+  has_nm || { echo "Wi-Fi             n/a"; return; }
+  nmcli -t -f type dev 2>/dev/null | grep -qx wifi || { echo "Wi-Fi             no card"; return; }
+  [ "$(nmcli radio wifi 2>/dev/null)" = enabled ] || { echo "Wi-Fi             off"; return; }
+  s=$(nmcli -t -f active,ssid,signal dev wifi 2>/dev/null | awk -F: '$1=="yes"{print $2" ("$3"%)"; exit}')
+  echo "Wi-Fi             ${s:-on, not connected}"
+}
+wired_line() {
+  has_nm || return
+  nmcli -t -f type,state dev 2>/dev/null | grep -q '^ethernet:' || return
+  nmcli -t -f type,state dev | grep -q '^ethernet:connected' && echo "Wired             connected" || echo "Wired             unplugged"
+}
+ip_line() { a=$(hostname -I 2>/dev/null | awk '{print $1}'); echo "Address           ${a:-none}"; }
+air_line() {
+  command -v rfkill >/dev/null || return
+  rfkill list 2>/dev/null | grep -q "Soft blocked: no" && echo "Airplane mode     off" || echo "Airplane mode     on"
+}
+bt_line() {
+  has_bt || { echo "Bluetooth         no adapter"; return; }
+  if bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
+    n=$(bluetoothctl devices Connected 2>/dev/null | wc -l)
+    echo "Bluetooth         on, $n connected"
+  else echo "Bluetooth         off"; fi
+}
+
+saved_wifi() {
+  c=$(nmcli -t -f NAME,TYPE con show 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1}' | pick "forget" "Enter: forget this saved network   Esc: back")
+  [ -n "$c" ] && nmcli con delete id "$c" && termos-notify "Wi-Fi" "Forgot $c" low >/dev/null 2>&1
+}
+wifi_menu() {
+  while :; do
+    c=$(printf '%s\n' "$(wifi_line)" "Connect to a network" "Turn Wi-Fi on" "Turn Wi-Fi off" "Forget a saved network" "Back" | pick wifi)
+    case "$c" in
+      Connect*) termos-wifi ;; *" on") nmcli radio wifi on ;; *" off") nmcli radio wifi off ;;
+      Forget*) saved_wifi ;; *) return ;;
+    esac
+  done
+}
+
+bt_devices() {  # "MAC<tab>label" for every known or nearby device
+  bluetoothctl devices 2>/dev/null | while read -r _ mac name; do
+    info=$(bluetoothctl info "$mac" 2>/dev/null)
+    st=""; grep -q "Connected: yes" <<<"$info" && st="connected" || { grep -q "Paired: yes" <<<"$info" && st="paired" || st="new"; }
+    ic=$(awk -F': ' '/Icon:/{print $2}' <<<"$info"); bat=$(grep -o 'Battery Percentage.*(\([0-9]*\))' <<<"$info" | grep -o '([0-9]*)' | tr -d '()')
+    printf '%s\t%-26s %-10s %-14s %s\n' "$mac" "${name:0:26}" "$st" "${ic:-device}" "${bat:+bat $bat%}"
+  done
+}
+bt_menu() {
+  if ! has_bt; then echo; echo "  No Bluetooth adapter found."; wait_key; return; fi
+  while :; do
+    on=$(bluetoothctl show 2>/dev/null | grep -q "Powered: yes" && echo yes)
+    if [ -z "$on" ]; then
+      c=$(printf '%s\n' "Turn Bluetooth on" "Back" | pick bluetooth)
+      [ "$c" = "Turn Bluetooth on" ] || return
+      rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on >/dev/null; sleep 1; continue
+    fi
+    c=$( { bt_devices; printf 'scan\tLook for new devices (10 s)\noff\tTurn Bluetooth off\n'; } \
+         | pick bluetooth "Enter: connect / disconnect / pair    Esc: back" --delimiter='\t' --with-nth=2 | cut -f1)
+    case "$c" in
+      "") return ;;
+      scan) clear; echo "  Looking for devices... put yours in pairing mode."
+            bluetoothctl --timeout 10 scan on >/dev/null 2>&1 ;;
+      off) bluetoothctl power off >/dev/null ;;
+      *) dev_menu "$c" ;;
+    esac
+  done
+}
+dev_menu() {
+  mac=$1; info=$(bluetoothctl info "$mac" 2>/dev/null); name=$(awk -F': ' '/Name:/{print $2; exit}' <<<"$info")
+  opts=()
+  if grep -q "Connected: yes" <<<"$info"; then opts+=("Disconnect")
+  elif grep -q "Paired: yes" <<<"$info"; then opts+=("Connect")
+  else opts+=("Pair and connect"); fi
+  grep -q "Paired: yes" <<<"$info" && opts+=("Forget this device")
+  opts+=("Back")
+  a=$(printf '%s\n' "${opts[@]}" | pick "${name:-$mac}")
+  clear
+  case "$a" in
+    Disconnect) bluetoothctl disconnect "$mac" ;;
+    Connect) bluetoothctl connect "$mac" && termos-notify "Bluetooth" "Connected to ${name:-$mac}" low >/dev/null 2>&1 ;;
+    "Pair and connect")
+      echo "  Pairing with ${name:-$mac}. If a code shows here and on the device, accept it there."
+      bluetoothctl --agent KeyboardDisplay pair "$mac" && bluetoothctl trust "$mac" >/dev/null && bluetoothctl connect "$mac" \
+        && termos-notify "Bluetooth" "Paired with ${name:-$mac}" low >/dev/null 2>&1 ;;
+    Forget*) bluetoothctl remove "$mac" ;;
+    *) return ;;
+  esac
+  wait_key 2
+}
+
+[ "${1:-}" = bt ] && { bt_menu; exit 0; }
+while :; do
+  lines=("$(wifi_line)")
+  w=$(wired_line); [ -n "$w" ] && lines+=("$w")
+  lines+=("$(ip_line)" "$(bt_line)")
+  a=$(air_line); [ -n "$a" ] && lines+=("$a")
+  lines+=("Network details" "Done")
+  c=$(printf '%s\n' "${lines[@]}" | pick network)
+  case "$c" in
+    Wi-Fi*) wifi_menu ;;
+    Bluetooth*) bt_menu ;;
+    "Airplane mode     off") rfkill block all; termos-notify "Airplane mode" "Wi-Fi and Bluetooth are off" low >/dev/null 2>&1 ;;
+    "Airplane mode     on") rfkill unblock all ;;
+    "Network details"|Address*|Wired*)
+      clear; echo
+      if has_nm; then nmcli -p dev show 2>/dev/null | grep -E 'DEVICE|TYPE|STATE|CONNECTION|IP4.ADDRESS|IP4.GATEWAY|IP4.DNS' | sed 's/^/  /'
+      else ip -br addr 2>/dev/null | sed 's/^/  /'; fi
+      echo; read -rsn1 -p "  ${D}any key${N}" ;;
+    *) exit 0 ;;
+  esac
+done

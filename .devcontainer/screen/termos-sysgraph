@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """termos-sysgraph: live graphs of CPU, memory, network and temperature, in the theme colour.
 A pane program: right-click a pane > Show in this pane > System graph."""
-import curses, os, time
+import curses, os, subprocess, time
 
 HIST = 240
 THEME = {"blue": "#5ab4ff", "amber": "#ffb000", "purple": "#c792ea", "pink": "#ff79c6", "red": "#ff5f6d",
@@ -96,6 +96,14 @@ def main(scr):
     curses.start_color()
     curses.use_default_colors()
     th = theme()
+    if th not in THEME:  # one of your own themes
+        try:
+            acc = subprocess.run(["termos-theme", "accent", th], capture_output=True, text=True).stdout.strip()
+            base = subprocess.run(["termos-theme", "base", th], capture_output=True, text=True).stdout.strip()
+            THEME[th] = acc or "#5affaf"
+            BASIC[th] = BASIC.get(base, curses.COLOR_GREEN)
+        except OSError:
+            pass
     col = BASIC.get(th, curses.COLOR_GREEN)
     if curses.can_change_color() and curses.COLORS >= 16:
         h = THEME.get(th, "#5affaf")

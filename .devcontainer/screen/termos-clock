@@ -24,8 +24,18 @@ def style_now():
     return s if s in STYLES else "digital"
 
 
+_BASE = {}
+
+
 def theme_now():
     t = read("theme", "green")
+    if t not in THEME_COL:  # one of your own themes: the built-in it is closest to (asked once)
+        if t not in _BASE:
+            try:
+                _BASE[t] = subprocess.run(["termos-theme", "base", t], capture_output=True, text=True).stdout.strip()
+            except OSError:
+                _BASE[t] = "green"
+        t = _BASE[t]
     return t if t in THEME_COL else "green"
 
 

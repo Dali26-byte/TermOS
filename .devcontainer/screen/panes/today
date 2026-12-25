@@ -1,0 +1,165 @@
+#!/usr/bin/python3
+"""TermOS pane: today. A month calendar (days with plans marked), what's coming up and your to-dos.
+Keys (click the pane first): space tick the first open to-do, < > change month, t back to today.
+Add things from any shell:  todo add buy milk    agenda add fri 18:00 Dinner"""
+import calendar, curses, datetime, os, re, subprocess, time
+
+NOTES = os.path.expanduser("~/notes")
+TODO, AG = os.path.join(NOTES, "todo.md"), os.path.join(NOTES, "agenda.md")
+
+
+def accent():
+    try:
+        out = subprocess.run(["termos-theme", "accent"], capture_output=True, text=True).stdout.strip()
+        return out if re.fullmatch(r"#[0-9a-fA-F]{6}", out) else "#5affaf"
+    except OSError:
+        return "#5affaf"
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def plans():
+    out = []
+    for l in read(AG):
+        m = re.match(r"- (\d{4}-\d{2}-\d{2})\s+(?:(\d{2}:\d{2})\s+)?(.*)", l)
+        if m:
+            try:
+                d = datetime.date.fromisoformat(m.group(1))
+            except ValueError:
+                continue
+            out.append((d, m.group(2) or "", m.group(3)))
+    return sorted(out)
+
+
+def todos():
+    return [(l[3] == "x", l[6:]) for l in read(TODO) if re.match(r"- \[( |x)\] ", l)]
+
+
+def tick_first():
+    lines = read(TODO)
+    for i, l in enumerate(lines):
+        if l.startswith("- [ ] "):
+            lines[i] = "- [x] " + l[6:]
+            with open(TODO, "w") as f:
+                f.write("\n".join(lines) + "\n")
+            return
+
+
+def put(scr, y, x, s, a=0):
+    h, w = scr.getmaxyx()
+    if 0 <= y < h and x < w:
+        try:
+            scr.addnstr(y, x, s, max(0, w - x - 1), a)
+        except curses.error:
+            pass
+
+
+def main(scr):
+    curses.curs_set(0)
+    scr.nodelay(True)
+    curses.start_color()
+    curses.use_default_colors()
+    # 8-colour fallback: the built-in theme nearest to yours
+    try:
+        base = subprocess.run(["termos-theme", "base"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        base = "green"
+    A = {"blue": curses.COLOR_BLUE, "amber": curses.COLOR_YELLOW, "purple": curses.COLOR_MAGENTA,
+         "pink": curses.COLOR_MAGENTA, "red": curses.COLOR_RED, "cyan": curses.COLOR_CYAN,
+         "white": curses.COLOR_WHITE}.get(base, curses.COLOR_GREEN)
+    if curses.can_change_color() and curses.COLORS >= 16:
+        h = accent()
+        try:
+            curses.init_color(14, *(int(int(h[i:i + 2], 16) * 1000 / 255) for i in (1, 3, 5)))
+            A = 14
+        except curses.error:
+            pass
+    curses.init_pair(1, A, -1)
+    curses.init_pair(2, curses.COLOR_BLACK, A)
+    curses.init_pair(3, curses.COLOR_RED, -1)
+    ACC, INV, DIM, RED = curses.color_pair(1) | curses.A_BOLD, curses.color_pair(2), curses.A_DIM, curses.color_pair(3)
+    shown = datetime.date.today().replace(day=1)
+    while True:
+        today = datetime.date.today()
+        P, T = plans(), todos()
+        marked = {d for d, _, _ in P}
+        scr.erase()
+        h, w = scr.getmaxyx()
+        # month
+        title = shown.strftime("%B %Y")
+        put(scr, 0, 1, title, ACC)
+        put(scr, 1, 1, "Mo Tu We Th Fr Sa Su", DIM)
+        for r, week in enumerate(calendar.Calendar().monthdatescalendar(shown.year, shown.month)):
+            for c, d in enumerate(week):
+                if d.month != shown.month:
+                    continue
+                a = 0
+                if d == today:
+                    a = INV | curses.A_BOLD
+                elif d in marked:
+                    a = ACC | curses.A_UNDERLINE
+                put(scr, 2 + r, 1 + c * 3, "%2d" % d.day, a)
+        y = 9
+        # beside the month when there is room, else under it
+        x0 = 24 if w >= 56 else 1
+        if x0 == 24:
+            y = 0
+        put(scr, y, x0, "Coming up", ACC)
+        y += 1
+        soon = [p for p in P if today <= p[0] <= today + datetime.timedelta(days=14)]
+        if not soon:
+            put(scr, y, x0, "nothing planned", DIM); y += 1
+        for d, t, what in soon[:6]:
+            day = "today" if d == today else ("tomorrow" if d == today + datetime.timedelta(1) else d.strftime("%a %d"))
+            put(scr, y, x0, "%-9s %5s  %s" % (day, t, what), ACC if d == today else 0)
+            y += 1
+        y += 1
+        if x0 == 24:
+            y = max(y, 9)
+            x0 = 1
+        open_n = sum(1 for done, _ in T if not done)
+        put(scr, y, x0, "To do  %d left" % open_n, ACC)
+        y += 1
+        if not T:
+            put(scr, y, x0, "todo add buy milk", DIM)
+        for done, txt in [t for t in T if not t[0]] + [t for t in T if t[0]]:
+            if y >= h - 1:
+                break
+            m = re.search(r"due (\d{4}-\d{2}-\d{2})", txt)
+            a = DIM if done else 0
+            if not done and m and m.group(1) < today.isoformat():
+                a = RED
+            elif not done and m and m.group(1) == today.isoformat():
+                a = ACC
+            put(scr, y, x0, ("✔ " if done else "○ ") + txt, a)
+            y += 1
+        put(scr, h - 1, 1, "space tick  < > month  t today", DIM)
+        scr.refresh()
+        for _ in range(50):  # redraw every 5 s, or at once on a key
+            k = scr.getch()
+            if k == -1:
+                time.sleep(0.1)
+                continue
+            if k == ord(" "):
+                tick_first()
+            elif k in (ord("<"), ord(","), curses.KEY_LEFT):
+                shown = (shown - datetime.timedelta(days=1)).replace(day=1)
+            elif k in (ord(">"), ord("."), curses.KEY_RIGHT):
+                shown = (shown + datetime.timedelta(days=32)).replace(day=1)
+            elif k == ord("t"):
+                shown = today.replace(day=1)
+            elif k == curses.KEY_RESIZE:
+                pass
+            break
+
+
+try:
+    curses.wrapper(main)
+except KeyboardInterrupt:
+    pass

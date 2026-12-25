@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# termos-clip: clipboard history.  Alt+V (or Super+V, or `clips`) opens it.
+#   termos-clip --watch      background helper (started by the session): remembers what you copy
+#   termos-clip              pick an old clip; it goes back on the clipboard and is pasted
+#   termos-clip --float      the same, in a small window on top (what Alt+V runs)
+#   termos-clip clear        forget everything
+#   termos-clip list         print the history, newest first
+# Keeps the last 50 text clips in ~/.local/share/termos/clips (one file each, never images).
+# Passwords copied from a password manager that marks them secret are skipped.
+D="$HOME/.local/share/termos/clips"; MAX=50
+mkdir -p "$D"; chmod 700 "$D"
+get() { timeout 2 xclip -o -selection clipboard 2>/dev/null; }
+save() {  # stdin -> newest clip, unless it is the same as the newest one
+  local t; t=$(mktemp "$D/.new.XXXX")
+  cat > "$t"
+  if [ ! -s "$t" ] || [ "$(wc -c <"$t")" -gt 200000 ]; then rm -f "$t"; return; fi
+  local last; last=$(ls -1 "$D" 2>/dev/null | sort -n | tail -1)
+  if [ -n "$last" ] && cmp -s "$t" "$D/$last"; then rm -f "$t"; return; fi
+  # same text further back: drop the old copy so it moves to the top
+  for f in "$D"/[0-9]*; do [ -f "$f" ] && cmp -s "$t" "$f" && rm -f "$f"; done
+  mv "$t" "$D/$(date +%s%N)"
+  ls -1 "$D" | grep -E '^[0-9]+$' | sort -n | head -n -$MAX | sed "s|^|$D/|" | xargs -r rm -f
+}
+case "${1:-}" in
+  --watch)
+    mkdir -p "$HOME/.cache/termos"; exec 9>"$HOME/.cache/termos/clip.lock"; flock -n 9 || exit 0
+    prev=""
+    while sleep 0.7; do
+      # skip clips a password manager marks as secret
+      xclip -o -selection clipboard -t TARGETS 2>/dev/null | grep -qx 'x-kde-passwordManagerHint' && continue
+      xclip -o -selection clipboard -t TARGETS 2>/dev/null | grep -qE '^(UTF8_STRING|STRING|TEXT|text/plain)' || continue
+      cur=$(get | head -c 200001 | md5sum)
+      [ "$cur" = "$prev" ] && continue
+      prev=$cur
+      get | save
+    done ;;
+  clear) rm -f "$D"/[0-9]*; echo "Clipboard history cleared." ;;
+  list)
+    for f in $(ls -1 "$D" | grep -E '^[0-9]+$' | sort -rn); do
+      printf '%s\n' "$(head -c 120 "$D/$f" | tr '\n\t' '  ')"
+    done ;;
+  --float) exec termos-dock float "termos-clip" 90x22 "Clipboard history" ;;
+  --add) save ;;   # termos-clip --add < file  (used by the tests)
+  "")
+    files=$(ls -1 "$D" | grep -E '^[0-9]+$' | sort -rn)
+    [ -z "$files" ] && { echo "  Nothing copied yet. Copy some text and press Alt+V again."; read -rsn1 -t 4; exit 0; }
+    pick=$(for f in $files; do printf '%s\t%s\n' "$f" "$(head -c 150 "$D/$f" | tr '\n\t' '⏎ ')"; done \
+      | fzf --delimiter='\t' --with-nth=2 --reverse --no-sort --prompt='clipboard > ' \
+            --header='Enter: paste    Ctrl+D: forget this one    Esc: close' \
+            --preview="cat $D/{1}" --preview-window=down,40%,wrap \
+            --bind "ctrl-d:execute-silent(rm -f $D/{1})+reload(for f in \$(ls -1 $D | grep -E '^[0-9]+\$' | sort -rn); do printf '%s\t%s\n' \$f \"\$(head -c 150 $D/\$f | tr '\n\t' '⏎ ')\"; done)" \
+      | cut -f1)
+    [ -z "$pick" ] && exit 0
+    new="$D/$(date +%s%N)"; mv "$D/$pick" "$new"   # it moves to the top
+    # setsid: xclip keeps owning the clipboard after this window closes
+    setsid -f xclip -selection clipboard -i "$new" >/dev/null 2>&1
+    setsid -f xclip -selection primary -i "$new" >/dev/null 2>&1
+    sleep 0.2
+    # paste into the window that was in front before Alt+V (terminals use Ctrl+Shift+V)
+    if [ -n "${DISPLAY:-}" ] && command -v xdotool >/dev/null; then
+      setsid -f bash -c '
+        sleep 0.5
+        w=$(xdotool getactivewindow 2>/dev/null)
+        # xdotool in Debian has no getwindowclassname; read WM_CLASS with xprop
+        cls=$(xprop -id "$w" WM_CLASS 2>/dev/null | sed -n "s/.*= //p" | tr -d \")
+        case "$cls" in *erminal*|*XTerm*|*URxvt*|*kitty*|*Alacritty*) xdotool key --clearmodifiers ctrl+shift+v ;;
+                       *) xdotool key --clearmodifiers ctrl+v ;; esac' >/dev/null 2>&1
+    fi ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

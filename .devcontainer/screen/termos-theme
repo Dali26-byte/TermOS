@@ -1,0 +1,151 @@
+#!/usr/bin/python3
+"""termos-theme: the colours of TermOS themes, built-in and your own.
+
+  termos-theme vals [NAME]        accent fg bg selection border logo(0-15)  (NAME: current theme)
+  termos-theme base [NAME]        the built-in theme closest to NAME (for pictures and 8-colour apps)
+  termos-theme accent [NAME]      just the accent colour
+  termos-theme list               every theme, built-in first, then yours
+  termos-theme new NAME #RRGGBB   make your own theme from one colour
+  termos-theme rm NAME            delete one of your themes
+  termos-theme preview [NAME]     a colour strip in the terminal
+"""
+import colorsys, os, re, sys
+
+CFG = os.path.expanduser("~/.config/termos")
+MINE = os.path.join(CFG, "themes")
+BUILTIN = {
+    "green":  ("#5affaf", "#cfe8dc", "#060d0a", "#1e4a3c", "#1e3a30", 10),
+    "blue":   ("#5ab4ff", "#d4e4f7", "#060a12", "#1e3a5a", "#1e2e44", 12),
+    "amber":  ("#ffb000", "#f2e2c4", "#0f0a03", "#4a3a1e", "#3a2e14", 11),
+    "purple": ("#c792ea", "#e6dcf2", "#0b0712", "#3c2a52", "#2e2040", 13),
+    "red":    ("#ff5f6d", "#f2d4d6", "#120607", "#521e24", "#3a1a1e", 9),
+    "pink":   ("#ff79c6", "#f7dcec", "#12060d", "#52203e", "#3e1a30", 13),
+    "cyan":   ("#4fd6be", "#d2f2ec", "#061210", "#1e4a44", "#1a3a34", 14),
+    "white":  ("#ffffff", "#e0e0e0", "#0a0a0a", "#3a3a3a", "#2a2a2a", 15),
+}
+NAMED = {"orange": "#ff8c3a", "lime": "#b4ff3a", "teal": "#2ec4b6", "gold": "#ffd23f", "violet": "#9d7bff",
+         "rose": "#ff6b9a", "sky": "#7cc8ff", "mint": "#7dffc2", "coral": "#ff7f6a", "lavender": "#c4b5ff"}
+
+
+def rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def hexc(c):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, round(x))) for x in c)
+
+
+def mix(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def current():
+    try:
+        return open(os.path.join(CFG, "theme")).read().strip() or "green"
+    except OSError:
+        return "green"
+
+
+def nearest(acc):
+    """The built-in theme whose accent is closest in hue (grey accents -> white)."""
+    r, g, b = [x / 255 for x in rgb(acc)]
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    if s < 0.18:
+        return "white"
+    best, bd = "green", 9
+    for name, v in BUILTIN.items():
+        if name == "white":
+            continue
+        r2, g2, b2 = [x / 255 for x in rgb(v[0])]
+        h2, _, _ = colorsys.rgb_to_hls(r2, g2, b2)
+        d = min(abs(h - h2), 1 - abs(h - h2))
+        if d < bd:
+            best, bd = name, d
+    return best
+
+
+def mine(name):
+    try:
+        parts = open(os.path.join(MINE, name)).read().split()
+        if len(parts) >= 7:
+            return tuple(parts[:5]) + (int(parts[5]), parts[6])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def vals(name):
+    if name in BUILTIN:
+        return BUILTIN[name] + (name,)
+    m = mine(name)
+    return m if m else BUILTIN["green"] + ("green",)
+
+
+def make(acc):
+    a = rgb(acc)
+    # keep very dark accents readable
+    r, g, b = [x / 255 for x in a]
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    if l < 0.45:
+        a = tuple(x * 255 for x in colorsys.hls_to_rgb(h, 0.55, s))
+    acc = hexc(a)
+    fg = hexc(mix(a, (255, 255, 255), 0.78))
+    bg = hexc(mix(a, (0, 0, 0), 0.965))
+    sel = hexc(mix(a, (0, 0, 0), 0.72))
+    border = hexc(mix(a, (0, 0, 0), 0.8))
+    base = nearest(acc)
+    return acc, fg, bg, sel, border, BUILTIN[base][5], base
+
+
+def strip(v):
+    print(" ".join("\033[48;2;%d;%d;%dm      \033[0m" % rgb(c) for c in v[:5]))
+    print("  accent  text    back    select  border")
+
+
+def main(a):
+    cmd = a[0] if a else "vals"
+    name = a[1] if len(a) > 1 else current()
+    if cmd == "vals":
+        v = vals(name)
+        print(*v[:6])
+    elif cmd == "base":
+        print(vals(name)[6])
+    elif cmd == "accent":
+        print(vals(name)[0])
+    elif cmd == "list":
+        print(*BUILTIN, sep="\n")
+        if os.path.isdir(MINE):
+            for f in sorted(os.listdir(MINE)):
+                if mine(f):
+                    print(f)
+    elif cmd == "new":
+        if len(a) < 3:
+            sys.exit("usage: theme new NAME #RRGGBB   (or a colour word: " + " ".join(NAMED) + ")")
+        nm, col = a[1].lower(), a[2].lower()
+        col = NAMED.get(col, col)
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,19}", nm):
+            sys.exit("Theme names: letters, numbers, - and _ (up to 20).")
+        if nm in BUILTIN:
+            sys.exit(nm + " is a built-in theme; pick another name.")
+        if not re.fullmatch(r"#?[0-9a-f]{6}", col):
+            sys.exit("Colour: #RRGGBB like #ff8c3a, or one of: " + " ".join(NAMED))
+        v = make("#" + col.lstrip("#"))
+        os.makedirs(MINE, exist_ok=True)
+        with open(os.path.join(MINE, nm), "w") as f:
+            f.write(" ".join(str(x) for x in v) + "\n")
+        strip(v)
+        print("Saved theme %s (pictures follow %s). Type  theme %s  to use it." % (nm, v[6], nm))
+    elif cmd == "rm":
+        p = os.path.join(MINE, name)
+        if name in BUILTIN or not os.path.exists(p):
+            sys.exit("No theme of yours called " + name)
+        os.remove(p)
+        print("Deleted theme " + name)
+    elif cmd == "preview":
+        strip(vals(name))
+    else:
+        print(__doc__)
+
+
+main(sys.argv[1:])

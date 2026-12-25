@@ -49,7 +49,7 @@ fun message_cb(text) {
 Plymouth.SetMessageFunction(message_cb);
 
 # Version under the bar, and the last few boot steps, dim, like a terminal
-ver.image = Image.Text("TermOS 1.4", 0.35, 1.0, 0.69);
+ver.image = Image.Text("TermOS 1.5", 0.35, 1.0, 0.69);
 ver.sprite = Sprite(ver.image);
 ver.sprite.SetPosition(Window.GetX() + Window.GetWidth() / 2 - ver.image.GetWidth() / 2, by + 22, 2);
 lines = 4;

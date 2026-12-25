@@ -11,12 +11,7 @@ C="$HOME/.cache/termos"; LOG="$C/notes"; UNREAD="$C/notes-unread"
 mkdir -p "$C"
 
 theme_vals() {   # accent fg bg
-  case "$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)" in
-    blue) echo "#5ab4ff #d4e4f7 #060a12" ;; amber) echo "#ffb000 #f2e2c4 #0f0a03" ;;
-    purple) echo "#c792ea #e6dcf2 #0b0712" ;; red) echo "#ff5f6d #f2d4d6 #120607" ;;
-    pink) echo "#ff79c6 #f7dcec #12060d" ;; cyan) echo "#4fd6be #d2f2ec #061210" ;;
-    white) echo "#ffffff #e0e0e0 #0a0a0a" ;; *) echo "#5affaf #cfe8dc #060d0a" ;;
-  esac
+  termos-theme vals 2>/dev/null | awk '{print $1, $2, $3}' | grep . || echo "#5affaf #cfe8dc #060d0a"
 }
 
 write_theme() {
@@ -118,6 +113,12 @@ watch() {
         send "Updates ready" "$n package updates. Type update-termos to install them." low
       fi
       upd_seen=$n
+      # a new TermOS release
+      r=$(termos-update --check 2>/dev/null)
+      if [ -n "$r" ] && [ "$r" != "${rel_seen:-}" ]; then
+        send "TermOS $r is out" "Type update-termos to get it. Your files and settings are kept." normal
+        rel_seen=$r
+      fi
     fi
     sleep 20
   done

@@ -6,13 +6,14 @@ if ! { command -v i3lock-color || command -v i3lock; } >/dev/null || [ -n "${COD
 fi
 pgrep -u "$USER" -x "i3lock|i3lock-color" >/dev/null && exit 0
 termos-sound lock
-TH=$(cat "$HOME/.config/termos/theme" 2>/dev/null || echo green)
+TH=$(termos-theme base 2>/dev/null || echo green)
 # background, accent, and the colour for "wrong password"
 case "$TH" in
   blue) B=060a12 A=5ab4ff ;; amber) B=0f0a03 A=ffb000 ;; purple) B=0b0712 A=c792ea ;;
   red) B=120607 A=ff5f6d ;; pink) B=12060d A=ff79c6 ;; cyan) B=061210 A=4fd6be ;;
   white) B=0a0a0a A=ffffff ;; *) B=060d0a A=5affaf ;;
 esac
+read -r A _ B _ <<<"$(termos-theme vals 2>/dev/null | tr -d '#')"; : "${A:=5affaf}" "${B:=060d0a}"
 R=ff5f6d; [ "$TH" = red ] && R=ffb000
 # The picture made for this screen size, or the closest one
 SZ=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{print $2; exit}')
